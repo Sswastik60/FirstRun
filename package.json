@@ -1,0 +1,15 @@
+{
+  "name": "firstrun",
+  "version": "1.0.0",
+  "private": true,
+  "description": "FirstRun — Flagsmith developer onboarding A/B experiment (Toggle Wars Track 01)",
+  "scripts": {
+    "install:all": "npm --prefix server install && npm --prefix client install",
+    "dev:server": "npm --prefix server run dev",
+    "dev:client": "npm --prefix client run dev",
+    "dev": "node scripts/dev.js",
+    "build": "npm --prefix client run build",
+    "test": "npm --prefix server test",
+    "start": "npm --prefix server start"
+  }
+}
