@@ -54,6 +54,12 @@ export function RequestBuilder({
     isConfigured &&
     (experimentFlag?.value === PREFILLED_VARIANT_KEY ||
       experimentFlag?.variant === PREFILLED_VARIANT_KEY);
+  const hasUnlabeledTreatment =
+    isConfigured &&
+    !isPrefilled &&
+    Boolean(experimentFlag?.variant) &&
+    experimentFlag.variant !== 'control' &&
+    !experimentFlag.value;
   const variantLabel = isPrefilled ? PREFILLED_VARIANT_KEY : 'control';
   const inExperiment = Boolean(experimentFlag?.experiment?.inExperiment);
 
@@ -211,6 +217,13 @@ export function RequestBuilder({
       </div>
 
       <form className="form-stack" onSubmit={handleSubmit} noValidate>
+        {hasUnlabeledTreatment && (
+          <div className="banner" role="alert">
+            <strong>Flagsmith variation value missing:</strong> Flagsmith assigned{' '}
+            <code>{experimentFlag.variant}</code> with an empty value. Set that variation&apos;s
+            value to <code>{PREFILLED_VARIANT_KEY}</code> in Flagsmith so Variant B renders.
+          </div>
+        )}
         <div className="field-row">
           <div className="field-group">
             <label className="field-label" htmlFor="req-method">

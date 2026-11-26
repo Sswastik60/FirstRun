@@ -16,13 +16,14 @@
 - [x] Verify Control A and Variant B end-to-end with two fresh identities against live Flagsmith (`localhost:8000` or Cloud) and confirm counts in Flagsmith dashboard
 
 ## Stage 3: Evidence Gathering
-- [ ] Start experiment with pre-committed 50/50 split, `first_request_success`, and fixed end time
-- [ ] Run separate, clearly labeled synthetic pipeline simulation (`scripts/simulate-traffic.js`) with disclosed seed and assumptions
-- [ ] Document simulation assumptions, sample sizes, and Flagsmith dashboard results in `docs/experiment-log.md`
+- [x] Start experiment with pre-committed 50/50 split, `first_request_success`, and fixed end time (`trial_4`)
+- [x] Build separate, clearly labeled synthetic pipeline simulation (`scripts/simulate-traffic.js`) with disclosed seed and assumptions
+- [x] Run `npm run simulate` (`N = 200` across two batches: `97` Control / `103` Variant 1 `prefilled`)
+- [x] Click **Refresh Results** in Flagsmith (`trial_4`) and record exact numbers + screenshot in `docs/experiment-log.md`
 
 ## Stage 4: Freeze, Ship Decision, Demo & Submit
-- [ ] Capture final dashboard numbers (exposures, successes, conversion rates, pp diff, win probability)
-- [ ] Stop experiment and set flag default only if evidence justifies rollout
-- [ ] Record 90-second demo video following the 4-part script
-- [ ] Finalize `README.md` and verify clean clone/install/run with zero committed secrets
-- [ ] Submit on WeMakeDevs before 29 Nov, 8:00 PM IST
+- [x] Capture final dashboard numbers (`97` vs `103`, `48.5%` vs `81.6%`, `+68.3%` lift, `> 99%` win probability)
+- [ ] Click **End Experiment** on `trial_4` in Flagsmith (`http://localhost:8000`) and keep Control default (synthetic-only disclosure)
+- [x] Draft 90-second demo script (`docs/demo-script.md`) and finalize `README.md`
+- [ ] Record 90-second demo video following `docs/demo-script.md`
+- [ ] Push final Stage 3–4 commit to GitHub, verify clean clone/install/run with zero secrets, and submit on WeMakeDevs before 29 Nov, 8:00 PM IST
