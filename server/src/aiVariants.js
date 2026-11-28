@@ -18,14 +18,13 @@ ${JSON.stringify({
   title: summary.title,
   h1: summary.h1,
   subheadline: summary.subheadline,
-  headings: summary.headings || [],
   description: summary.description,
   hasForm: summary.hasForm,
   primaryCta: summary.ctas?.[0] || null,
   sections: (summary.sections || []).map((s) => ({ selector: s.selector, label: s.label })),
 })}
 
-Return ONLY valid JSON (no markdown outside JSON) with two improved variants ("prefilled" as Variant B and "variant_c" as Variant C) tailored specifically to this website's real domain, pricing, or value proposition (NEVER invent outdated product names not present in title/h1/headings):
+Return ONLY valid JSON (no markdown outside JSON) with two improved variants ("prefilled" as Variant B and "variant_c" as Variant C) tailored specifically to this website's real domain, pricing, or value proposition:
 {
   "prefilled": {
     "label": "short descriptive title (<=45 chars)",
@@ -57,11 +56,14 @@ Constraints:
 
 async function callGemini({ apiKey, prompt }) {
   const model = process.env.GEMINI_MODEL || 'gemini-2.5-flash';
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
   const res = await fetch(url, {
     method: 'POST',
     signal: AbortSignal.timeout(15000),
-    headers: { 'Content-Type': 'application/json' },
+    headers: {
+      'Content-Type': 'application/json',
+      'x-goog-api-key': apiKey,
+    },
     body: JSON.stringify({
       contents: [{ parts: [{ text: prompt }] }],
       generationConfig: {

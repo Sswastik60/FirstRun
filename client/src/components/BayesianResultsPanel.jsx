@@ -9,7 +9,6 @@ function CredibleIntervalChart({ variants }) {
   const maxVal = Math.max(50, ...treatments.map((t) => t.ciHighPct));
   const span = Math.max(1, maxVal - minVal);
   const toX = (val) => 95 + ((val - minVal) / span) * 290;
-  const zeroX = toX(0);
   const rowH = 34;
   const height = treatments.length * rowH + 38;
   const ticks = [-25, 0, 25, 50].filter((t) => t >= minVal && t <= maxVal);

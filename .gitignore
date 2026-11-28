@@ -10,8 +10,20 @@ build/
 
 # Environment & secrets (keep secrets out of GitHub!)
 .env
-.env.local
-.env.*.local
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+
+# Local AI agent skills, traces & Python caches
+.agent/
+.agents/
+.impeccable/
+.playwright-cli/
+.taste-skill/
+__pycache__/
+*.pyc
 
 # Logs & runtime artifacts
 *.log
