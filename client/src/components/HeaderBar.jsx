@@ -1,49 +1,42 @@
 import { shortId } from '../lib/identity.js';
+import { IconRefresh } from './Icons.jsx';
 
 export function HeaderBar({
   anonId,
   variantLabel,
   inExperiment,
   isConfigured,
+  isLocalUrlOnRemoteHost,
+  sdkError,
   isResetting,
   onResetVisitor,
 }) {
   return (
-    <header className="topbar">
-      <div className="topbar-inner">
-        <div className="brand-group">
-          <span className="brand-mark" aria-hidden="true">
-            FR
-          </span>
-          <div>
-            <h1 className="brand-title">FirstRun — API Quickstart Sandbox</h1>
-            <p className="brand-subtitle">
-              Flagsmith Experimentation · Track 01: Test Something Real
-            </p>
-          </div>
-        </div>
-
-        <div className="session-controls">
-          <span className="meta-pill" title={anonId}>
-            Visitor: {shortId(anonId)}
-          </span>
-          <span className="meta-pill">
-            {!isConfigured
-              ? 'Flagsmith: Setup Needed'
-              : inExperiment
-                ? `Experiment: ${variantLabel}`
-                : `Flag: ${variantLabel}`}
-          </span>
-          <button
-            type="button"
-            className="btn btn-secondary"
-            onClick={onResetVisitor}
-            disabled={isResetting}
-          >
-            {isResetting ? 'Switching…' : 'New Fresh Visitor'}
-          </button>
-        </div>
-      </div>
-    </header>
+    <div className="session-controls">
+      <span className="meta-pill" title={anonId}>
+        Visitor: {shortId(anonId)}
+      </span>
+      <span
+        className={`meta-pill ${isConfigured && !sdkError ? 'meta-pill-live' : 'meta-pill-warn'}`}
+      >
+        <span className="status-dot" aria-hidden="true" />
+        {isLocalUrlOnRemoteHost || sdkError
+          ? 'Preview Mode · Flagsmith Offline'
+          : !isConfigured
+            ? 'Preview Mode'
+            : inExperiment
+              ? `Experiment · ${variantLabel}`
+              : `Flag · ${variantLabel}`}
+      </span>
+      <button
+        type="button"
+        className="wb-btn wb-btn-secondary wb-btn-sm"
+        onClick={onResetVisitor}
+        disabled={isResetting}
+      >
+        <IconRefresh size={14} />
+        {isResetting ? 'Switching…' : 'New Visitor'}
+      </button>
+    </div>
   );
 }

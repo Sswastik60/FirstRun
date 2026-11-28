@@ -1,47 +1,105 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import flagsmith from '@flagsmith/flagsmith';
 import { FlagsmithProvider, useFlagsmithLoading } from '@flagsmith/flagsmith/react';
+import {
+  LandingFaq,
+  LandingFooter,
+  LandingHero,
+  LandingNav,
+  LandingStatement,
+  LandingWorkflow,
+} from './components/LandingSections.jsx';
 import { HeaderBar } from './components/HeaderBar.jsx';
-import { TaskPrompt } from './components/TaskPrompt.jsx';
-import { RequestBuilder } from './components/RequestBuilder.jsx';
-import { ResponsePanel } from './components/ResponsePanel.jsx';
+import { JudgePresetBar } from './components/JudgePresetBar.jsx';
+import { EmptyWorkspaceState } from './components/EmptyWorkspaceState.jsx';
+import { DevToolsDrawer } from './components/DevToolsDrawer.jsx';
+import { LiveProxyViewport } from './components/LiveProxyViewport.jsx';
+import { BayesianResultsPanel } from './components/BayesianResultsPanel.jsx';
 import {
   buildFlagsmithOptions,
   getFlagsmithEnvConfig,
 } from './lib/flagsmithConfig.js';
 import { getOrCreateAnonId, rotateAnonId } from './lib/identity.js';
 
-function SandboxWorkspace({ anonId, envConfig, sdkError, onResetVisitor }) {
+function scrollToWorkbenchSection(focusInput = false) {
+  const el = document.getElementById('workbench');
+  if (el) {
+    el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+  if (focusInput) {
+    setTimeout(() => {
+      document.getElementById('target-url-input')?.focus({ preventScroll: true });
+    }, 350);
+  }
+}
+
+function LiveProxyWorkspace({ anonId, envConfig, sdkError, onResetVisitor }) {
   const loadingState = useFlagsmithLoading();
+  const [presets, setPresets] = useState([]);
+  const [statusInfo, setStatusInfo] = useState(null);
+  const [activePresetId, setActivePresetId] = useState(null);
+  const [experiment, setExperiment] = useState(null);
+  const [draftVariants, setDraftVariants] = useState(null);
+  const [editingKey, setEditingKey] = useState('prefilled');
+  const [viewMode, setViewMode] = useState('single');
+  const [compareLeftKey, setCompareLeftKey] = useState('control');
+  const [compareRightKey, setCompareRightKey] = useState('prefilled');
+  const [devToolsOpen, setDevToolsOpen] = useState(true);
+  const [previewOverride, setPreviewOverride] = useState(null);
+  const [pickMode, setPickMode] = useState(false);
+  const [showOverlay, setShowOverlay] = useState(false);
+  const [pickedElement, setPickedElement] = useState(null);
+  const [domOutline, setDomOutline] = useState([]);
+  const [consoleLogs, setConsoleLogs] = useState([]);
+  const [revision, setRevision] = useState(1);
+  const [signalTick, setSignalTick] = useState(0);
+  const [isInspecting, setIsInspecting] = useState(false);
+  const [isSaving, setIsSaving] = useState(false);
+  const [isRegenerating, setIsRegenerating] = useState(false);
+  const [isSyncing, setIsSyncing] = useState(false);
+  const [apiError, setApiError] = useState(null);
   const [variantState, setVariantState] = useState({
     variantLabel: 'control',
     inExperiment: false,
   });
-  const [exposedAtMs, setExposedAtMs] = useState(() => Date.now());
-  const [result, setResult] = useState(null);
   const [isResetting, setIsResetting] = useState(false);
 
-  const handleVariantResolved = useCallback((nextState) => {
-    setVariantState((prev) =>
-      prev.variantLabel === nextState.variantLabel &&
-      prev.inExperiment === nextState.inExperiment
-        ? prev
-        : nextState,
-    );
+  const apiBase = envConfig.apiBaseUrl;
+
+  const appendLog = useCallback((message) => {
+    const ts = new Date().toLocaleTimeString();
+    setConsoleLogs((prev) => [{ ts, message }, ...prev].slice(0, 40));
   }, []);
 
-  async function handleReset() {
-    setIsResetting(true);
-    setResult(null);
-    setExposedAtMs(Date.now());
-    try {
-      await onResetVisitor();
-    } finally {
-      setIsResetting(false);
-    }
-  }
+  useEffect(() => {
+    fetch(`${apiBase}/api/presets`)
+      .then((res) => res.json())
+      .then((data) => {
+        if (data?.ok && Array.isArray(data.presets)) {
+          setPresets(data.presets);
+        }
+      })
+      .catch(() => {});
 
-  // Flush any buffered exposures or conversion events if the user closes/hides the tab.
+    fetch(`${apiBase}/api/status`)
+      .then((res) => res.json())
+      .then((data) => {
+        if (data?.ok) setStatusInfo(data);
+      })
+      .catch(() => {});
+  }, [apiBase]);
+
+  useEffect(() => {
+    function handleKeyDown(e) {
+      if (e.key === 'F12') {
+        e.preventDefault();
+        setDevToolsOpen((open) => !open);
+      }
+    }
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, []);
+
   useEffect(() => {
     function handlePageExit() {
       if (flagsmith.eventsEnabled) {
@@ -61,56 +119,342 @@ function SandboxWorkspace({ anonId, envConfig, sdkError, onResetVisitor }) {
     };
   }, []);
 
+  const handleVariantResolved = useCallback((nextState) => {
+    setVariantState((prev) =>
+      prev.variantLabel === nextState.variantLabel &&
+      prev.inExperiment === nextState.inExperiment
+        ? prev
+        : nextState,
+    );
+  }, []);
+
+  async function launchExperiment(payload, presetId = null, shouldScroll = false) {
+    if (shouldScroll) {
+      scrollToWorkbenchSection(false);
+    }
+    setIsInspecting(true);
+    setApiError(null);
+    setActivePresetId(presetId);
+    setPickedElement(null);
+    setDomOutline([]);
+    setPickMode(false);
+    try {
+      const res = await fetch(`${apiBase}/api/experiments`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json();
+      if (!res.ok || !data?.ok) {
+        throw new Error(data?.message || `Failed to inspect URL (HTTP ${res.status})`);
+      }
+      setExperiment(data.experiment);
+      setDraftVariants(data.experiment.variants);
+      setPreviewOverride(null);
+      setDevToolsOpen(true);
+      setRevision((r) => r + 1);
+      setSignalTick((t) => t + 1);
+      appendLog(
+        `Loaded ${data.experiment.targetUrl} (AI: ${data.experiment.generatedBy || 'heuristic'})`,
+      );
+    } catch (err) {
+      setApiError(err?.message || 'Unable to inspect target site.');
+    } finally {
+      setIsInspecting(false);
+    }
+  }
+
+  async function handleSaveVariants(nextVariants) {
+    if (!experiment) return;
+    setIsSaving(true);
+    setApiError(null);
+    try {
+      const res = await fetch(
+        `${apiBase}/api/experiments/${encodeURIComponent(experiment.id)}/variants`,
+        {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ variants: nextVariants }),
+        },
+      );
+      const data = await res.json();
+      if (!res.ok || !data?.ok) {
+        throw new Error(data?.message || 'Failed to save variant edits.');
+      }
+      setExperiment(data.experiment);
+      setDraftVariants(data.experiment.variants);
+      setPickMode(false);
+      setRevision((r) => r + 1);
+      appendLog(`Saved custom edits for ${experiment.id}`);
+    } catch (err) {
+      setApiError(err?.message || 'Failed to update variants.');
+    } finally {
+      setIsSaving(false);
+    }
+  }
+
+  async function handleRegenerateAi() {
+    if (!experiment) return;
+    setIsRegenerating(true);
+    setApiError(null);
+    try {
+      const res = await fetch(
+        `${apiBase}/api/experiments/${encodeURIComponent(experiment.id)}/ai-regenerate`,
+        { method: 'POST' },
+      );
+      const data = await res.json();
+      if (!res.ok || !data?.ok) {
+        throw new Error(data?.message || 'AI regeneration failed.');
+      }
+      setExperiment(data.experiment);
+      setDraftVariants(data.experiment.variants);
+      setRevision((r) => r + 1);
+      appendLog(`Regenerated variants via ${data.experiment.generatedBy}`);
+    } catch (err) {
+      setApiError(err?.message || 'AI regeneration failed.');
+    } finally {
+      setIsRegenerating(false);
+    }
+  }
+
+  async function handleSyncFlagsmith() {
+    if (!experiment) return;
+    setIsSyncing(true);
+    setApiError(null);
+    try {
+      const res = await fetch(
+        `${apiBase}/api/experiments/${encodeURIComponent(experiment.id)}/sync-flagsmith`,
+        { method: 'POST' },
+      );
+      const data = await res.json();
+      if (!res.ok || !data?.ok) {
+        throw new Error(data?.message || 'Flagsmith sync failed.');
+      }
+      setExperiment(data.experiment);
+      setSignalTick((t) => t + 1);
+      appendLog(
+        `Synced to Flagsmith flag ${data.syncInfo?.flagKey} (Experiment #${data.syncInfo?.flagsmithExperimentId})`,
+      );
+    } catch (err) {
+      setApiError(err?.message || 'Flagsmith sync failed.');
+    } finally {
+      setIsSyncing(false);
+    }
+  }
+
+  async function handleReset() {
+    setIsResetting(true);
+    try {
+      await onResetVisitor();
+      setRevision((r) => r + 1);
+      setSignalTick((t) => t + 1);
+    } finally {
+      setIsResetting(false);
+    }
+  }
+
+  function handleHighlightSelector(selector) {
+    const frames = document.querySelectorAll('.proxy-iframe');
+    const targetFrame = viewMode === 'compare' && frames.length > 1 ? frames[1] : frames[0];
+    if (targetFrame?.contentWindow) {
+      targetFrame.contentWindow.postMessage(
+        { type: 'FIRSTRUN_HIGHLIGHT_SELECTOR', selector },
+        '*',
+      );
+    }
+  }
+
   const isWaitingForInitialFlags =
     envConfig.isConfigured &&
     !sdkError &&
     (Boolean(loadingState?.isLoading) || isResetting);
 
   return (
-    <div className="app-shell">
-      <HeaderBar
-        anonId={anonId}
-        variantLabel={variantState.variantLabel}
-        inExperiment={variantState.inExperiment}
-        isConfigured={envConfig.isConfigured}
-        isResetting={isResetting}
-        onResetVisitor={handleReset}
-      />
+    <div className="site-root">
+      <LandingNav onOpenWorkbench={() => scrollToWorkbenchSection(true)} />
 
-      <main className="main-content">
-        {!envConfig.isConfigured && (
-          <div className="banner" role="alert">
-            <strong>Flagsmith key not configured:</strong> Copy <code>.env.example</code> to{' '}
-            <code>.env</code> and set <code>VITE_FLAGSMITH_ENV_KEY</code>. FirstRun never
-            assigns A/B variants locally in app code.
-          </div>
-        )}
+      <main id="top" tabIndex={-1}>
+        <LandingHero
+          onOpenWorkbench={() => scrollToWorkbenchSection(true)}
+          onRunHeroDemo={() => launchExperiment({ presetId: 'streamflix' }, 'streamflix', true)}
+        />
 
-        {envConfig.isConfigured && sdkError && (
-          <div className="banner" role="alert">
-            <strong>Flagsmith connection warning:</strong> {sdkError}. Verify your Flagsmith
-            API URL (<code>{envConfig.api || 'Flagsmith Cloud'}</code>) and environment key.
-          </div>
-        )}
+        <LandingWorkflow />
 
-        <TaskPrompt />
+        <LandingStatement />
 
-        {isWaitingForInitialFlags ? (
-          <div className="skeleton-block" role="status" aria-busy="true" aria-label="Loading Flagsmith experiment" />
-        ) : (
-          <div className="workbench-grid">
-            <RequestBuilder
-              anonId={anonId}
-              apiBaseUrl={envConfig.apiBaseUrl}
-              isConfigured={envConfig.isConfigured}
-              exposedAtMs={exposedAtMs}
-              onVariantResolved={handleVariantResolved}
-              onResult={setResult}
+        <section
+          id="workbench"
+          className={`section workbench-section ${experiment || isInspecting ? 'is-workspace-open' : ''}`}
+          data-screen="free"
+          aria-labelledby="workbench-heading"
+        >
+          <div className="wrap workbench-wrap">
+            <div className="workbench-head-row">
+              <div className="section-head workbench-section-head">
+                <h2 id="workbench-heading">
+                  Live experiment workbench.{' '}
+                  <span className="muted">Inspect any URL below or open a sandbox target.</span>
+                </h2>
+              </div>
+
+              <HeaderBar
+                anonId={anonId}
+                variantLabel={variantState.variantLabel}
+                inExperiment={variantState.inExperiment}
+                isConfigured={envConfig.isConfigured}
+                isLocalUrlOnRemoteHost={envConfig.isLocalUrlOnRemoteHost}
+                sdkError={sdkError}
+                isResetting={isResetting}
+                onResetVisitor={handleReset}
+              />
+            </div>
+
+            {!envConfig.isConfigured && !envConfig.isLocalUrlOnRemoteHost && (
+              <div className="banner" role="alert">
+                <span>
+                  <strong>Flagsmith key not configured:</strong> Set{' '}
+                  <code>VITE_FLAGSMITH_ENV_KEY</code> for live Flagsmith A/B/C bucketing and event
+                  tracking. Preview &amp; AI variant mode works immediately.
+                </span>
+              </div>
+            )}
+
+            <JudgePresetBar
+              presets={presets}
+              activePresetId={activePresetId}
+              hasExperiment={Boolean(experiment)}
+              currentUrl={experiment?.targetUrl || ''}
+              statusInfo={statusInfo}
+              isLoading={isInspecting}
+              onSelectPreset={(presetId) => launchExperiment({ presetId }, presetId, false)}
+              onSubmitUrl={(url) => launchExperiment({ url }, null, false)}
+              onSubmitHtml={(html, url) => launchExperiment({ html, url }, null, false)}
             />
-            <ResponsePanel result={result} anonId={anonId} />
+
+            {apiError && (
+              <div className="banner banner-error" role="alert">
+                <span>
+                  <strong>Error:</strong> {apiError}
+                </span>
+              </div>
+            )}
+
+            {!experiment && !isInspecting && (
+              <EmptyWorkspaceState
+                presets={presets}
+                isLoading={isInspecting}
+                onSelectPreset={(presetId) => launchExperiment({ presetId }, presetId, false)}
+              />
+            )}
+
+            {isInspecting && !experiment && (
+              <div
+                className="skeleton-block"
+                role="status"
+                aria-busy="true"
+                aria-label="Snapshotting site and generating AI variants"
+              />
+            )}
+
+            {experiment && (
+              <div className="workbench-active-stack">
+                <div className={`studio-workspace ${devToolsOpen ? 'with-devtools' : ''}`}>
+                  {isWaitingForInitialFlags ? (
+                    <div
+                      className="skeleton-block"
+                      role="status"
+                      aria-busy="true"
+                      aria-label="Loading Flagsmith assignment"
+                    />
+                  ) : (
+                    <LiveProxyViewport
+                      experiment={experiment}
+                      draftVariants={draftVariants || experiment.variants}
+                      anonId={anonId}
+                      apiBaseUrl={apiBase}
+                      isConfigured={envConfig.isConfigured}
+                      viewMode={viewMode}
+                      compareLeftKey={compareLeftKey}
+                      compareRightKey={compareRightKey}
+                      previewOverride={previewOverride}
+                      pickMode={pickMode}
+                      showOverlay={showOverlay}
+                      revision={revision}
+                      devToolsOpen={devToolsOpen}
+                      onChangeCompareLeft={setCompareLeftKey}
+                      onChangeCompareRight={(key) => {
+                        setCompareRightKey(key);
+                        if (key !== 'control') setEditingKey(key);
+                      }}
+                      onClearPreviewOverride={() => setPreviewOverride(null)}
+                      onToggleViewMode={() =>
+                        setViewMode((m) => (m === 'compare' ? 'single' : 'compare'))
+                      }
+                      onToggleDevTools={() => setDevToolsOpen((o) => !o)}
+                      onTogglePickMode={() => {
+                        setPickMode((v) => !v);
+                        setDevToolsOpen(true);
+                      }}
+                      onToggleOverlay={() => setShowOverlay((v) => !v)}
+                      onElementPicked={(el) => {
+                        setPickedElement(el);
+                        setPickMode(false);
+                        setDevToolsOpen(true);
+                      }}
+                      onDomOutline={setDomOutline}
+                      onConsoleLog={appendLog}
+                      onVariantResolved={handleVariantResolved}
+                      onConversionTracked={() => setSignalTick((t) => t + 1)}
+                    />
+                  )}
+
+                  {devToolsOpen && (
+                    <DevToolsDrawer
+                      experiment={experiment}
+                      draftVariants={draftVariants || experiment.variants}
+                      editingKey={editingKey}
+                      domOutline={domOutline}
+                      pickedElement={pickedElement}
+                      pickMode={pickMode}
+                      consoleLogs={consoleLogs}
+                      isSaving={isSaving}
+                      isRegenerating={isRegenerating}
+                      isSyncing={isSyncing}
+                      flagsmithAdminConfigured={Boolean(statusInfo?.flagsmithAdminConfigured)}
+                      onChangeEditingKey={(nextKey) => {
+                        setEditingKey(nextKey);
+                        if (viewMode === 'compare' && nextKey !== 'control') {
+                          setCompareRightKey(nextKey);
+                        } else if (viewMode === 'single') {
+                          setPreviewOverride(nextKey);
+                        }
+                      }}
+                      onDraftChange={setDraftVariants}
+                      onTogglePickMode={() => setPickMode((v) => !v)}
+                      onHighlightSelector={handleHighlightSelector}
+                      onSaveVariants={handleSaveVariants}
+                      onRegenerateAi={handleRegenerateAi}
+                      onSyncFlagsmith={handleSyncFlagsmith}
+                      onClose={() => setDevToolsOpen(false)}
+                    />
+                  )}
+                </div>
+
+                <BayesianResultsPanel
+                  experiment={experiment}
+                  apiBaseUrl={apiBase}
+                  signalTick={signalTick}
+                />
+              </div>
+            )}
           </div>
-        )}
+        </section>
+
+        <LandingFaq />
       </main>
+
+      <LandingFooter onOpenWorkbench={() => scrollToWorkbenchSection(true)} />
     </div>
   );
 }
@@ -141,7 +485,7 @@ export default function App() {
 
   return (
     <FlagsmithProvider flagsmith={flagsmith} options={flagsmithOptions}>
-      <SandboxWorkspace
+      <LiveProxyWorkspace
         anonId={anonId}
         envConfig={envConfig}
         sdkError={sdkError}

@@ -1,54 +1,41 @@
-# Implementation Plan: FirstRun (Toggle Wars — Track 01)
+# Implementation Plan: FirstRun Studio — AI Live-Site Experimentation on Flagsmith
 
-Source spec: Toggle Wars Action Plan PDF (26 Nov 2026)
+Source spec: Pivoted Toggle Wars Track 01 MVP (26 Nov 2026, 17:15 IST)
 
 ## Overview
-FirstRun is a developer-onboarding experiment built for **Track 01: Test Something Real** (Toggle Wars Hackathon). It tests whether a pre-filled, runnable API request builder (`prefilled`) increases the proportion of new visitors completing their first successful API call within 5 minutes compared to an empty request builder (Control A), using Flagsmith Experimentation as the core assignment and measurement engine.
+FirstRun Studio lets builders and founders paste any live website URL (or tap a Judge Preset), use an AI CRO agent + direct visual click-to-edit to create 2–3 UI variants (including hiding/removing noisy sections), **automatically register those variants and launch an experiment inside Flagsmith via the Management API**, share one live `/live/:id` link, and analyze real visitor clicks, scroll reach, and **Flagsmith's Bayesian win-probability graph** in real time.
 
 ## Architecture Decisions
-- **Frontend:** React + Vite with `@flagsmith/flagsmith` (`12.4.0+`, `enableEvents: true`).
-- **Backend:** Tiny Express server providing `/api/demo-request` (deterministic `200 OK` on valid sample request, structured `4xx` on invalid input) and optional descriptive timing/error logging.
-- **Flagsmith Setup:**
-  - Flag: `first_run_experience` (multivariate: blank control `""`, variant key `prefilled`).
-  - Metric: `first_request_success` (occurrence metric, case-sensitive).
-  - Experiment: 50/50 random split, 100% enrollment, sticky persistent anonymous ID via `localStorage`.
-  - Primary Cloud target with local Docker (`docker-compose.yml`, `EXPERIMENTATION_ENABLED: 'true'`) verified first as development sandbox and Plan B fallback.
+- **Snapshot-First SSRF-Safe Proxy (`server/`):** Fetch & sanitize live HTML once on experiment creation (stripping `X-Frame-Options` & CSP, injecting `<base href>`), cache snapshot on disk so `/live/:id` loads fast without upstream bans, and support pasted HTML / Netflix-style template fallback when WAFs block datacenter fetches.
+- **AI Variant Generator + Direct Click-to-Edit (`server/src/aiVariants.js` + `client/`):** LLM generates structured DOM patch arrays (`[{ selector, action: "text"|"style"|"remove", value, hypothesis }]`) for `variant_b` and `variant_c`; users can also click elements directly inside the preview iframe to edit text, restyle CTAs, or remove sections.
+- **Automatic Flagsmith Sync (`server/src/flagsmithAdmin.js`):** Uses `FLAGSMITH_ADMIN_TOKEN` (`Authorization: Api-Key ...`) to programmatically create/update multivariate flags, store variant patch payloads, attach metrics (`cta_click`, `max_scroll_pct`, `time_to_click_ms`), create and start experiments, refresh results, and fetch Bayesian chart data.
+- **Real-Time Attention & Conversion Runtime:** Injected script emits `$flag_exposure`, CTA/form clicks, `max_scroll_pct`, `time_to_click_ms`, and per-element click/section-reach telemetry for an optional "Click & Scroll Overlay" alongside Flagsmith's Bayesian analysis.
 
-## Task List
+## Stage Roadmap (26 Nov – 29 Nov, 8:00 PM IST)
 
-### Stage 1: Foundation, Docker & Warehouse Setup (26 Nov)
-- [ ] Task 1: Verify local Docker Flagsmith stack (`docker-compose.yml`) starts cleanly and serves UI/API on `localhost:8000`.
-- [ ] Task 2: Initialize repo hygiene (`.gitignore`, `.env.example`), screen wireframes (`docs/screen-wireframes.md`), and task plan (`tasks/plan.md`, `tasks/todo.md`).
-- [ ] Task 3: Register team on WeMakeDevs Track 01, connect Flagsmith Cloud managed warehouse (or verify local Flagsmith Postgres warehouse), and send a test event.
+### Stage 1: API Keys, Cloud Warehouse & Snapshot Foundation (26 Nov Evening)
+- [ ] Collect `LLM_API_KEY` (Gemini/Groq/OpenAI) and `FLAGSMITH_ADMIN_TOKEN` + `FLAGSMITH_PROJECT_ID`.
+- [ ] Enable Flagsmith Cloud Managed Warehouse (if deploying publicly) and fire a test event immediately.
+- [ ] Upgrade proxy store to cache HTML snapshots cleanly + add pasted HTML / Netflix-style hero fallback for strict WAF sites.
 
-### Checkpoint: Stage 1
-- [ ] Local Flagsmith Docker stack running & accessible at `http://localhost:8000` (or Cloud warehouse connection initiated).
-- [ ] Wireframes and environment templates committed cleanly with zero secrets.
+### Stage 2: AI Variant Generator + Auto-Sync to Flagsmith (27 Nov Morning – Afternoon)
+- [ ] Build `aiVariants.js`: takes extracted DOM summary (title, headings, sections, forms, CTAs) and returns 2–3 structured JSON patch variants with conversion hypotheses.
+- [ ] Build Visual Click-to-Edit picker in the proxy iframe (click element -> edit text, highlight CTA, or **Remove/Hide Section**).
+- [ ] Build `flagsmithAdmin.js`: auto-create/update multivariate flag options (`control`, `variant_b`, `variant_c`), auto-create & start Flagsmith Experiment, and verify Flagsmith dashboard automatically detects the AI-generated variants.
 
-### Stage 2: Minimum Working Loop (27 Nov)
-- [ ] Task 4: Build Express demo endpoint (`/api/demo-request`) with deterministic JSON success/error responses.
-- [ ] Task 5: Build React + Vite UI with identical Control A and Variant B (`prefilled`) request builders.
-- [ ] Task 6: Wire `@flagsmith/flagsmith` (`identify`, render-site flag read, deduplicated `trackEvent('first_request_success')`, `flushEvents()`).
-- [ ] Task 7: End-to-end verification across two fresh identities (Control A + Variant B) and dashboard refresh check.
+### Stage 3: Attention Telemetry, Bayesian Graph & Live Deploy (27 Nov Evening – 28 Nov)
+- [ ] Upgrade injected runtime for `cta_click`, `form_submitted`, `max_scroll_pct`, `time_to_click_ms`, and per-element click/section-reach overlay ("what catches eyes / what gets skipped").
+- [ ] Build live **Bayesian Results & Attention Panel** fetching Flagsmith's experiment results (`POST .../results/refresh/`, `GET .../results/`) + 1-click "Complete & Promote Winner" workflow.
+- [ ] Deploy publicly (Render / Railway / Zerops) connected to Flagsmith Cloud and collect real user clicks via shareable `/live/:id` links (plus optional clearly labeled separate synthetic pipeline test).
 
-### Checkpoint: Stage 2
-- [ ] Both variants work end-to-end; exposures and conversions appear accurately in Flagsmith.
-
-### Stage 3: Evidence Gathering (28 Nov)
-- [ ] Task 8: Pre-commit metric + end time, launch live experiment, collect neutral real-user runs.
-- [ ] Task 9: Optionally run labeled synthetic pipeline-validation script in a **separate** experiment/environment.
-
-### Checkpoint: Stage 3
-- [ ] Real-user results and sample sizes captured without synthetic contamination.
-
-### Stage 4: Freeze, Video, README & Submission (29 Nov, Submit by 5:00 PM IST)
-- [ ] Task 10: Capture final Flagsmith metrics, end experiment, and set default flag if justified.
-- [ ] Task 11: Record 90-second demo video + write full `README.md` + clean-env test + submit on WeMakeDevs before 8:00 PM IST.
+### Stage 4: Freeze, Video Demo, README & Early Submission (29 Nov, Target 5:00 PM IST)
+- [ ] Capture final live Flagsmith Bayesian graph + Element Click/Scroll insights screenshots.
+- [ ] Freeze experiment and record 90s–2min demo video (URL/preset -> AI generates 3 variants -> auto-detected in Flagsmith -> share `/live/...` link -> real clicks + Bayesian winner graph).
+- [ ] Finalize `README.md` with clean-env verification, push to GitHub, and submit under Track 01 before 8:00 PM IST.
 
 ## Risks and Mitigations
 | Risk | Impact | Mitigation |
 |---|---|---|
-| Flagsmith Cloud managed warehouse takes hours to connect | High | Enable immediately in Stage 1; keep verified local Docker Flagsmith (`docker-compose.yml`) ready as Plan B |
-| Client-side events dropped on tab close | Med | Call `await flagsmith.flushEvents()` right after `trackEvent` and on `pagehide` |
-| Synthetic traffic pollutes real-user stats | High | Enforce separate Flagsmith environment/experiment for any scripted load; disclose assumptions & seed |
-| Few real users before deadline | Med | Report exact real sample sizes honestly (even if inconclusive); never fabricate metrics |
+| Strict WAF/bot blocks (`netflix.com`) on cloud IP | High | Snapshot once + HTML paste & built-in Netflix-style streaming hero sandbox fallback |
+| Flagsmith Admin API payload schema nuances | Med | Test against local `localhost:8000` first before Cloud |
+| Building full analytics instead of Flagsmith core | High | Keep telemetry lightweight; all A/B assignments, metrics, and Bayesian graphs run natively in Flagsmith |

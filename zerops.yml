@@ -1,0 +1,23 @@
+zerops:
+  - setup: app
+    build:
+      base: nodejs@22
+      buildCommands:
+        - npm run install:all
+        - npm run build
+      deployFiles:
+        - package.json
+        - server
+        - client/dist
+        - client/node_modules/@flagsmith
+      cache:
+        - server/node_modules
+        - client/node_modules
+    run:
+      base: nodejs@22
+      ports:
+        - port: 3001
+          httpSupport: true
+      envVariables:
+        PORT: 3001
+      start: npm start

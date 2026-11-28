@@ -20,6 +20,7 @@ yarn-debug.log*
 pnpm-debug.log*
 .DS_Store
 Thumbs.db
+server/data/
 
 # Editor / IDE
 .vscode/*
