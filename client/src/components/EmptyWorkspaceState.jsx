@@ -6,11 +6,10 @@ export function EmptyWorkspaceState({ presets, isLoading, onSelectPreset }) {
       <div className="empty-hero">
         <div>
           <h3 id="specimen-library-heading" className="section-heading">
-            Choose a live specimen to inspect
+            Start with an example
           </h3>
           <p className="empty-lead">
-            Open any specimen on the right or paste your own public HTTPS address above. Pressing{' '}
-            <code>F12</code> toggles the optical DOM designer once a page loads.
+            Choose a ready-made site, or bring your own URL above. Once it loads, use the designer to make it yours.
           </p>
 
           <ul className="mechanism-ledger">
@@ -19,7 +18,7 @@ export function EmptyWorkspaceState({ presets, isLoading, onSelectPreset }) {
               <div>
                 <h4 className="mechanism-title">Pick or paste a target</h4>
                 <p className="mechanism-desc">
-                  The server verifies public DNS resolution and builds an isolated snapshot.
+                  Open an example or enter a public website.
                 </p>
               </div>
             </li>
@@ -28,7 +27,7 @@ export function EmptyWorkspaceState({ presets, isLoading, onSelectPreset }) {
               <div>
                 <h4 className="mechanism-title">Edit directly inside the frame</h4>
                 <p className="mechanism-desc">
-                  Click any headline, call to action, or noisy block in Desktop, Tablet, or Mobile.
+                  Change headlines, calls to action, and styles in the preview.
                 </p>
               </div>
             </li>
@@ -37,7 +36,7 @@ export function EmptyWorkspaceState({ presets, isLoading, onSelectPreset }) {
               <div>
                 <h4 className="mechanism-title">Verify clicks and Bayesian intervals</h4>
                 <p className="mechanism-desc">
-                  Track scroll reach, time to click, and 95% credible lift per experiment arm.
+                  Compare variants and see how visitors respond.
                 </p>
               </div>
             </li>
@@ -45,7 +44,7 @@ export function EmptyWorkspaceState({ presets, isLoading, onSelectPreset }) {
         </div>
 
         <div>
-          <h4 className="subpanel-title">Built-in &amp; live specimens</h4>
+          <h4 className="subpanel-title">Try a sample site</h4>
           <div className="specimen-list">
             {presets.map((preset) => (
               <button
@@ -58,7 +57,7 @@ export function EmptyWorkspaceState({ presets, isLoading, onSelectPreset }) {
                 <div className="specimen-meta">
                   <div className="specimen-title">{preset.name}</div>
                   <div className="specimen-url">
-                    {preset.isTemplate ? 'streamflix.example.test (Built-in Sandbox)' : preset.targetUrl}
+                    {preset.isTemplate ? 'Built-in sandbox' : preset.targetUrl}
                   </div>
                   <div className="specimen-desc">{preset.tagline}</div>
                 </div>

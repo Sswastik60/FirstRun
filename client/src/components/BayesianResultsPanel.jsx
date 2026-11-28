@@ -31,7 +31,7 @@ function CredibleIntervalChart({ variants }) {
                 y1={8}
                 x2={tx}
                 y2={height - 22}
-                stroke={tick === 0 ? '#9fc7b8' : '#2d3734'}
+                stroke={tick === 0 ? '#9f998c' : '#e6e2d8'}
                 strokeDasharray={tick === 0 ? '3 3' : undefined}
                 strokeWidth={tick === 0 ? '1.3' : '1'}
               />
@@ -39,9 +39,9 @@ function CredibleIntervalChart({ variants }) {
                 x={tx}
                 y={height - 6}
                 textAnchor="middle"
-                fill="#9ea6a0"
+                fill="#585d64"
                 fontSize="10"
-                fontFamily="DM Mono, monospace"
+                fontFamily="JetBrains Mono, monospace"
               >
                 {tick > 0 ? `+${tick}%` : `${tick}%`}
               </text>
@@ -54,18 +54,18 @@ function CredibleIntervalChart({ variants }) {
           const x2 = toX(t.ciHighPct);
           const xm = toX(t.liftPct ?? 0);
           const strokeColor = t.crossesZero
-            ? '#f59e0b'
+            ? '#b45309'
             : t.ciLowPct > 0
-              ? '#9fc7b8'
-              : '#f87171';
+              ? '#047857'
+              : '#b91c1c';
           return (
             <g key={t.variant}>
               <text
                 x="6"
                 y={y + 4}
-                fill="#e3e2da"
+                fill="#101214"
                 fontSize="11"
-                fontFamily="DM Mono, monospace"
+                fontFamily="JetBrains Mono, monospace"
               >
                 {t.variant.slice(0, 11)}
               </text>
@@ -78,7 +78,7 @@ function CredibleIntervalChart({ variants }) {
                 strokeWidth="4"
                 strokeLinecap="round"
               />
-              <circle cx={xm} cy={y} r="5" fill="#161c1a" stroke={strokeColor} strokeWidth="2.2" />
+              <circle cx={xm} cy={y} r="5" fill="#ffffff" stroke={strokeColor} strokeWidth="2.2" />
             </g>
           );
         })}

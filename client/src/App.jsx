@@ -1,13 +1,15 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import flagsmith from '@flagsmith/flagsmith';
 import { FlagsmithProvider, useFlagsmithLoading } from '@flagsmith/flagsmith/react';
 import {
-  LandingFaq,
+  LandingCapabilities,
+  LandingChapterRail,
   LandingFooter,
   LandingHero,
+  LandingMarquee,
   LandingNav,
-  LandingStatement,
-  LandingWorkflow,
+  LandingProjects,
+  LandingThesis,
 } from './components/LandingSections.jsx';
 import { HeaderBar } from './components/HeaderBar.jsx';
 import { JudgePresetBar } from './components/JudgePresetBar.jsx';
@@ -21,19 +23,17 @@ import {
 } from './lib/flagsmithConfig.js';
 import { getOrCreateAnonId, rotateAnonId } from './lib/identity.js';
 
-function scrollToWorkbenchSection(focusInput = false) {
-  const el = document.getElementById('workbench');
-  if (el) {
-    el.scrollIntoView({ behavior: 'smooth', block: 'start' });
-  }
-  if (focusInput) {
-    setTimeout(() => {
-      document.getElementById('target-url-input')?.focus({ preventScroll: true });
-    }, 350);
-  }
+function getCurrentRoute() {
+  return {
+    pathname: window.location.pathname,
+    search: window.location.search,
+  };
 }
 
 function LiveProxyWorkspace({ anonId, envConfig, sdkError, onResetVisitor }) {
+  const [route, setRoute] = useState(getCurrentRoute);
+  const isStudio = route.pathname.replace(/\/$/, '') === '/studio';
+  const demoStarted = useRef(false);
   const loadingState = useFlagsmithLoading();
   const [presets, setPresets] = useState([]);
   const [statusInfo, setStatusInfo] = useState(null);
@@ -65,6 +65,24 @@ function LiveProxyWorkspace({ anonId, envConfig, sdkError, onResetVisitor }) {
   const [isResetting, setIsResetting] = useState(false);
 
   const apiBase = envConfig.apiBaseUrl;
+
+  const navigateTo = useCallback((nextHref) => {
+    const url = new URL(nextHref, window.location.origin);
+    if (url.pathname === window.location.pathname && url.search === window.location.search) {
+      return;
+    }
+    window.history.pushState({}, '', url.pathname + url.search);
+    setRoute(getCurrentRoute());
+    window.scrollTo({ top: 0, behavior: 'auto' });
+  }, []);
+
+  useEffect(() => {
+    const onPopState = () => {
+      setRoute(getCurrentRoute());
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, []);
 
   const appendLog = useCallback((message) => {
     const ts = new Date().toLocaleTimeString();
@@ -128,41 +146,61 @@ function LiveProxyWorkspace({ anonId, envConfig, sdkError, onResetVisitor }) {
     );
   }, []);
 
-  async function launchExperiment(payload, presetId = null, shouldScroll = false) {
-    if (shouldScroll) {
-      scrollToWorkbenchSection(false);
-    }
-    setIsInspecting(true);
-    setApiError(null);
-    setActivePresetId(presetId);
-    setPickedElement(null);
-    setDomOutline([]);
-    setPickMode(false);
-    try {
-      const res = await fetch(`${apiBase}/api/experiments`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
-      });
-      const data = await res.json();
-      if (!res.ok || !data?.ok) {
-        throw new Error(data?.message || `Failed to inspect URL (HTTP ${res.status})`);
+  const launchExperiment = useCallback(
+    async (payload, presetId = null) => {
+      setIsInspecting(true);
+      setApiError(null);
+      setActivePresetId(presetId);
+      setPickedElement(null);
+      setDomOutline([]);
+      setPickMode(false);
+      try {
+        const res = await fetch(`${apiBase}/api/experiments`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        });
+        const data = await res.json();
+        if (!res.ok || !data?.ok) {
+          throw new Error(data?.message || `Failed to inspect URL (HTTP ${res.status})`);
+        }
+        setExperiment(data.experiment);
+        setDraftVariants(data.experiment.variants);
+        setPreviewOverride(null);
+        setDevToolsOpen(true);
+        setRevision((r) => r + 1);
+        setSignalTick((t) => t + 1);
+        appendLog(
+          `Loaded ${data.experiment.targetUrl} (AI: ${data.experiment.generatedBy || 'heuristic'})`,
+        );
+      } catch (err) {
+        setApiError(err?.message || 'Unable to inspect target site.');
+      } finally {
+        setIsInspecting(false);
       }
-      setExperiment(data.experiment);
-      setDraftVariants(data.experiment.variants);
-      setPreviewOverride(null);
-      setDevToolsOpen(true);
-      setRevision((r) => r + 1);
-      setSignalTick((t) => t + 1);
-      appendLog(
-        `Loaded ${data.experiment.targetUrl} (AI: ${data.experiment.generatedBy || 'heuristic'})`,
-      );
-    } catch (err) {
-      setApiError(err?.message || 'Unable to inspect target site.');
-    } finally {
-      setIsInspecting(false);
+    },
+    [apiBase, appendLog],
+  );
+
+  useEffect(() => {
+    if (!isStudio) {
+      demoStarted.current = false;
+      return;
     }
-  }
+    const demoParam = new URLSearchParams(route.search).get('demo');
+    const demoPresetMap = {
+      streamflix: 'streamflix-demo',
+      'streamflix-demo': 'streamflix-demo',
+      'flagsmith-docs': 'flagsmith-docs',
+      'hacker-news': 'hacker-news',
+      'wikipedia-ab': 'wikipedia-ab',
+    };
+    const presetId = demoParam ? demoPresetMap[demoParam] : null;
+    if (presetId && !demoStarted.current) {
+      demoStarted.current = true;
+      launchExperiment({ presetId }, presetId);
+    }
+  }, [isStudio, route.search, launchExperiment]);
 
   async function handleSaveVariants(nextVariants) {
     if (!experiment) return;
@@ -269,20 +307,43 @@ function LiveProxyWorkspace({ anonId, envConfig, sdkError, onResetVisitor }) {
     !sdkError &&
     (Boolean(loadingState?.isLoading) || isResetting);
 
+  if (!isStudio) {
+    return (
+      <div className="site-root lp-page view-transition-fade" key="landing-view">
+        <LandingNav onNavigate={navigateTo} />
+        <LandingChapterRail />
+        <main id="top" tabIndex={-1}>
+          <LandingHero
+            onNavigate={navigateTo}
+            onRunHeroDemo={() => navigateTo('/studio?demo=streamflix')}
+          />
+          <LandingMarquee />
+          <LandingThesis onNavigate={navigateTo} />
+          <LandingCapabilities />
+          <LandingProjects onNavigate={navigateTo} />
+        </main>
+        <LandingFooter onNavigate={navigateTo} />
+      </div>
+    );
+  }
+
   return (
-    <div className="site-root">
-      <LandingNav onOpenWorkbench={() => scrollToWorkbenchSection(true)} />
-
+    <div className="site-root studio-view-enter" key="studio-view">
+      <header className="studio-page-nav">
+        <a
+          href="/"
+          aria-label="FirstRun home"
+          onClick={(e) => {
+            if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+            e.preventDefault();
+            navigateTo('/');
+          }}
+        >
+          ← &nbsp; FirstRun
+        </a>
+        <span>Experimentation studio</span>
+      </header>
       <main id="top" tabIndex={-1}>
-        <LandingHero
-          onOpenWorkbench={() => scrollToWorkbenchSection(true)}
-          onRunHeroDemo={() => launchExperiment({ presetId: 'streamflix' }, 'streamflix', true)}
-        />
-
-        <LandingWorkflow />
-
-        <LandingStatement />
-
         <section
           id="workbench"
           className={`section workbench-section ${experiment || isInspecting ? 'is-workspace-open' : ''}`}
@@ -327,9 +388,9 @@ function LiveProxyWorkspace({ anonId, envConfig, sdkError, onResetVisitor }) {
               currentUrl={experiment?.targetUrl || ''}
               statusInfo={statusInfo}
               isLoading={isInspecting}
-              onSelectPreset={(presetId) => launchExperiment({ presetId }, presetId, false)}
-              onSubmitUrl={(url) => launchExperiment({ url }, null, false)}
-              onSubmitHtml={(html, url) => launchExperiment({ html, url }, null, false)}
+              onSelectPreset={(presetId) => launchExperiment({ presetId }, presetId)}
+              onSubmitUrl={(url) => launchExperiment({ url }, null)}
+              onSubmitHtml={(html, url) => launchExperiment({ html, url }, null)}
             />
 
             {apiError && (
@@ -344,7 +405,7 @@ function LiveProxyWorkspace({ anonId, envConfig, sdkError, onResetVisitor }) {
               <EmptyWorkspaceState
                 presets={presets}
                 isLoading={isInspecting}
-                onSelectPreset={(presetId) => launchExperiment({ presetId }, presetId, false)}
+                onSelectPreset={(presetId) => launchExperiment({ presetId }, presetId)}
               />
             )}
 
@@ -450,11 +511,7 @@ function LiveProxyWorkspace({ anonId, envConfig, sdkError, onResetVisitor }) {
             )}
           </div>
         </section>
-
-        <LandingFaq />
       </main>
-
-      <LandingFooter onOpenWorkbench={() => scrollToWorkbenchSection(true)} />
     </div>
   );
 }

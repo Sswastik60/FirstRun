@@ -1,455 +1,513 @@
-import { useMemo } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { motion, MotionConfig, useScroll, useTransform } from 'framer-motion';
+import { ArrowUpRight } from 'lucide-react';
+import { useActiveSection } from '../lib/motion.js';
+import './landing.css';
 
-const ARROW_SVG = (
-  <svg className="m-arrow" viewBox="0 0 12 12" aria-hidden="true">
-    <path className="m-arrow__stem" d="M1 6h8" />
-    <path className="m-arrow__head" d="M4.5 2.5 8 6l-3.5 3.5" />
-  </svg>
-);
+const ImmersiveScene = lazy(() => import('./ImmersiveScene.jsx'));
 
-export function LandingNav({ onOpenWorkbench }) {
+/**
+ * Reusable directional reveal matching MotionSites easing cadence.
+ */
+function FadeIn({ children, delay = 0, duration = 0.7, x = 0, y = 28, className = '' }) {
   return (
-    <header className="nav nav--centre">
-      <div className="wrap nav__bar">
-        <a className="skip-link" href="#top">
-          Skip to content
-        </a>
-        <a className="nav__logo" href="#top">
-          <span className="mark" data-mark="arc" aria-hidden="true" />
-          FirstRun
-        </a>
+    <motion.div
+      className={className}
+      initial={{ opacity: 0, x, y }}
+      whileInView={{ opacity: 1, x: 0, y: 0 }}
+      viewport={{ once: true, amount: 0.1 }}
+      transition={{ duration, delay, ease: [0.22, 1, 0.36, 1] }}
+    >
+      {children}
+    </motion.div>
+  );
+}
 
-        <nav className="nav__links" aria-label="Main">
-          <div className="nav__item">
-            <a className="nav__link" href="#workflow">
-              Workflow{' '}
-              <svg className="chev" viewBox="0 0 12 12" aria-hidden="true">
-                <path
-                  d="M3 4.5l3 3 3-3"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="1.5"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                />
-              </svg>
-            </a>
-            <div className="nav__menu">
-              <div className="wrap grid">
-                <div className="menu-col span-3">
-                  <p className="t-label">Inspect</p>
-                  <a href="#workflow">
-                    Proxy Snapshot<span>Strip frame-blocking headers safely</span>
-                  </a>
-                  <a href="#workflow">
-                    DOM Patcher<span>Edit text, fills, and section rules</span>
-                  </a>
-                </div>
-                <div className="menu-col span-3">
-                  <p className="t-label">Measure</p>
-                  <a href="#workbench">
-                    Shareable Links<span>Test /live variants across viewports</span>
-                  </a>
-                  <a href="#workbench">
-                    Bayesian Inference<span>Read Flagsmith win intervals live</span>
-                  </a>
-                </div>
-              </div>
-            </div>
-          </div>
+/**
+ * Mouse-following magnetic container for focal 3D centerpiece and hero CTAs.
+ */
+function Magnet({ children, padding = 120, strength = 6, className = '' }) {
+  const ref = useRef(null);
+  const [offset, setOffset] = useState({ x: 0, y: 0, active: false });
 
-          <div className="nav__item">
-            <a className="nav__link" href="#statement">
-              Overview
-            </a>
-          </div>
-          <div className="nav__item">
-            <a className="nav__link" href="#workbench">
-              Workbench
-            </a>
-          </div>
-          <div className="nav__item">
-            <a className="nav__link" href="#faq">
-              Questions
-            </a>
-          </div>
+  useEffect(() => {
+    const media = window.matchMedia('(pointer: fine)');
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
+    if (!media.matches || reduced.matches) return undefined;
+
+    const handleMove = (e) => {
+      const node = ref.current;
+      if (!node) return;
+      const rect = node.getBoundingClientRect();
+      const centerX = rect.left + rect.width / 2;
+      const centerY = rect.top + rect.height / 2;
+      const distX = Math.abs(e.clientX - centerX);
+      const distY = Math.abs(e.clientY - centerY);
+      if (distX < rect.width / 2 + padding && distY < rect.height / 2 + padding) {
+        setOffset({
+          x: (e.clientX - centerX) / strength,
+          y: (e.clientY - centerY) / strength,
+          active: true,
+        });
+      } else {
+        setOffset((prev) => (prev.active ? { x: 0, y: 0, active: false } : prev));
+      }
+    };
+
+    window.addEventListener('pointermove', handleMove, { passive: true });
+    return () => window.removeEventListener('pointermove', handleMove);
+  }, [padding, strength]);
+
+  return (
+    <div
+      ref={ref}
+      className={className}
+      style={{
+        transform: `translate3d(${offset.x.toFixed(1)}px, ${offset.y.toFixed(1)}px, 0)`,
+        transition: offset.active
+          ? 'transform 0.28s cubic-bezier(0.22, 1, 0.36, 1)'
+          : 'transform 0.6s cubic-bezier(0.22, 1, 0.36, 1)',
+        willChange: 'transform',
+      }}
+    >
+      {children}
+    </div>
+  );
+}
+
+function StudioLink({ href = '/studio', onNavigate, children, className = 'lp-cta-primary', ...rest }) {
+  const handleClick = useCallback(
+    (e) => {
+      if (!onNavigate || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) {
+        return;
+      }
+      e.preventDefault();
+      onNavigate(href);
+    },
+    [href, onNavigate],
+  );
+
+  return (
+    <a className={className} href={href} onClick={handleClick} {...rest}>
+      <span>{children}</span>
+      <ArrowUpRight size={17} strokeWidth={2.2} aria-hidden="true" />
+    </a>
+  );
+}
+
+const CHAPTER_ITEMS = [
+  { id: 'hero-slide', label: '01 Hero' },
+  { id: 'showcase', label: '02 Signals' },
+  { id: 'thesis', label: '03 Thesis' },
+  { id: 'capabilities', label: '04 System' },
+  { id: 'projects', label: '05 Live Demos' },
+];
+
+export function LandingNav({ onNavigate }) {
+  const [isScrolled, setIsScrolled] = useState(false);
+
+  useEffect(() => {
+    const onScroll = () => setIsScrolled(window.scrollY > 36);
+    onScroll();
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onScroll);
+  }, []);
+
+  return (
+    <header className={`lp-nav ${isScrolled ? 'is-scrolled' : ''}`}>
+      <div className="lp-wrap lp-nav-inner">
+        <a href="#top" className="lp-brand" aria-label="FirstRun home">
+          <span className="lp-brand-mark" aria-hidden="true">
+            <i />
+            <i />
+          </span>
+          firstrun<span className="lp-brand-dot">.</span>
+        </a>
+        <nav className="lp-nav-links" aria-label="Primary sections">
+          <a href="#showcase">Showcase</a>
+          <a href="#thesis">Thesis</a>
+          <a href="#capabilities">Capabilities</a>
+          <a href="#projects">Projects</a>
         </nav>
-
-        <div className="nav__actions">
-          <a
-            className="btn btn--primary"
-            href="#workbench"
-            onClick={(e) => {
-              if (onOpenWorkbench) {
-                e.preventDefault();
-                onOpenWorkbench();
-              }
-            }}
-          >
-            Open workbench
-            {ARROW_SVG}
-          </a>
-        </div>
-
-        <button className="nav__toggle" type="button" aria-expanded="false" aria-label="Menu">
-          <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true">
-            <path
-              d="M2 5h14M2 13h14"
-              stroke="currentColor"
-              strokeWidth="1.6"
-              strokeLinecap="round"
-            />
-          </svg>
-        </button>
+        <StudioLink className="lp-nav-action" onNavigate={onNavigate}>
+          Open Studio
+        </StudioLink>
       </div>
     </header>
   );
 }
 
-export function LandingHero({ onOpenWorkbench, onRunHeroDemo }) {
+export function LandingChapterRail() {
+  const ids = useMemo(() => CHAPTER_ITEMS.map((c) => c.id), []);
+  const activeId = useActiveSection(ids);
+
   return (
-    <section className="hero hero--centred" data-enter aria-labelledby="hero-h">
-      <div className="wrap">
-        <div className="hero-text">
-          <div className="hero__c">
-            <a className="pill" href="#workflow">
-              <span>SSRF-safe proxy · F12 editor</span>
-              <span className="muted">3 Flagsmith arms</span>
+    <aside className="lp-rail" aria-label="Section navigation">
+      <ul>
+        {CHAPTER_ITEMS.map((item) => (
+          <li key={item.id}>
+            <a
+              href={`#${item.id === 'hero-slide' ? 'top' : item.id}`}
+              className={activeId === item.id ? 'is-active' : ''}
+              aria-current={activeId === item.id ? 'true' : undefined}
+            >
+              <span className="lp-rail-dot" aria-hidden="true" />
+              <span className="lp-rail-label">{item.label}</span>
             </a>
+          </li>
+        ))}
+      </ul>
+    </aside>
+  );
+}
 
-            <h1 id="hero-h" aria-label="Live UI tests for web teams">
-              <span className="ly-mark" aria-hidden="true" /> Live UI tests for web teams
-            </h1>
+export function LandingHero({ onNavigate, onRunHeroDemo }) {
+  const heroRef = useRef(null);
+  const progressRef = useRef(0);
 
-            <p className="hero__lead">
-              Snapshot any public URL, synthesize Control, Variant B, and Variant C copy with AI,
-              refine elements visually, and read Bayesian intervals from Flagsmith.
-            </p>
+  useEffect(() => {
+    const node = heroRef.current;
+    if (!node) return undefined;
+    let frame = 0;
+    const update = () => {
+      frame = 0;
+      const rect = node.getBoundingClientRect();
+      const progress = Math.max(0, Math.min(1, -rect.top / Math.max(1, window.innerHeight)));
+      progressRef.current = progress;
+    };
+    const schedule = () => {
+      if (!frame) frame = requestAnimationFrame(update);
+    };
+    window.addEventListener('scroll', schedule, { passive: true });
+    return () => {
+      window.removeEventListener('scroll', schedule);
+      if (frame) cancelAnimationFrame(frame);
+    };
+  }, []);
 
-            <div className="btn-row">
-              <a
-                className="btn btn--primary"
-                href="#workbench"
-                onClick={(e) => {
-                  if (onOpenWorkbench) {
-                    e.preventDefault();
-                    onOpenWorkbench();
-                  }
-                }}
-              >
-                Open workbench
-                {ARROW_SVG}
-              </a>
-              <button type="button" className="btn btn--secondary" onClick={onRunHeroDemo}>
-                Inspect StreamFlix demo
-              </button>
-            </div>
-          </div>
+  return (
+    <MotionConfig reducedMotion="user">
+      <section id="hero-slide" ref={heroRef} className="lp-hero" aria-labelledby="hero-h">
+        <div className="lp-world" aria-hidden="true">
+          <Suspense fallback={<div className="immersive-scene" data-fallback="true" />}>
+            <ImmersiveScene progressRef={progressRef} />
+          </Suspense>
+        </div>
 
-          <div
-            className="hero__window"
-            data-fx="gradient-mesh"
-            data-fx-seed="7"
-            role="img"
-            aria-label="FirstRun Studio preview window comparing StreamFlix hero variants and Flagsmith lift"
+        <div className="lp-wrap lp-hero-stage">
+          <motion.div
+            className="lp-hero-title-wrap"
+            initial={{ opacity: 0, y: 36 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.8, delay: 0.1, ease: [0.22, 1, 0.36, 1] }}
           >
-            <div className="ly-piece d-win d-win--dark" aria-hidden="true">
-              <div className="d-win__bar">
-                <span className="d-win__dots">
-                  <i />
-                  <i />
-                  <i />
-                </span>
-                <span>
-                  <b>streamflix.example.test</b> · exp_hero_cta
-                </span>
-                <span className="sp" />
-                <span>Flagsmith · 3 arms</span>
-              </div>
+            <h1 id="hero-h" className="lp-hero-heading">
+              FIRST<span className="lp-heading-break"> </span>RUN
+            </h1>
+          </motion.div>
 
-              <div className="d-win__body">
-                <div className="d-arms">
-                  <div className="d-arms__label">Experiment arms</div>
-                  <div className="d-arm">
-                    <b>Control</b>
-                    <span>11.9% CTR · 412 views</span>
-                  </div>
-                  <div className="d-arm is-on">
-                    <b>Variant B</b>
-                    <span>+46.2% lift · 98.4% win</span>
-                  </div>
-                  <div className="d-arm">
-                    <b>Variant C</b>
-                    <span>+23.5% lift · 82.1% win</span>
-                  </div>
-                </div>
+          <motion.div
+            className="lp-hero-core"
+            initial={{ opacity: 0, scale: 0.92, y: 24 }}
+            animate={{ opacity: 1, scale: 1, y: 0 }}
+            transition={{ duration: 0.9, delay: 0.28, ease: [0.22, 1, 0.36, 1] }}
+          >
+            <Magnet padding={160} strength={7} className="lp-hero-magnet">
+              <img
+                src="/assets/hero-3d-core.jpg"
+                alt="FirstRun Studio 3D experiment optical core"
+                className="lp-hero-core-img"
+                width={900}
+                height={900}
+                decoding="async"
+              />
+            </Magnet>
+          </motion.div>
 
-                <div className="d-patch-pane" data-ly-steps="900">
-                  <div className="d-patch-step is-query">
-                    Target selector: button.cta-primary (&ldquo;Get Started &gt;&rdquo;)
-                  </div>
-                  <div className="d-patch-step is-tool" data-step>
-                    Groq + F12 patch: update label to &ldquo;Start 14-day preview&rdquo; and raise contrast
-                  </div>
-                  <div className="d-patch-step is-result" data-step>
-                    95% credible interval [+12.4%, +81.5%] above baseline across 408 visitors.
-                    <small>Sync · first_run_experience</small>
-                  </div>
-                  <div className="d-patch-acts" data-step>
-                    <span>Sync to Flagsmith</span>
-                    <span>Edit in F12</span>
-                  </div>
-                </div>
-              </div>
-            </div>
+          <div className="lp-hero-bottom">
+            <motion.p
+              className="lp-hero-caption"
+              initial={{ opacity: 0, y: 18 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.7, delay: 0.38, ease: [0.22, 1, 0.36, 1] }}
+            >
+              A LIVE EXPERIMENTATION STUDIO BUILT FOR TESTING REAL WEBPAGES WITH FLAGSMITH &amp; AI.
+            </motion.p>
+
+            <motion.div
+              className="lp-hero-actions"
+              initial={{ opacity: 0, y: 18 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.7, delay: 0.48, ease: [0.22, 1, 0.36, 1] }}
+            >
+              <Magnet padding={60} strength={6}>
+                <StudioLink onNavigate={onNavigate} className="lp-cta-primary">
+                  Launch Studio
+                </StudioLink>
+              </Magnet>
+              <button type="button" className="lp-cta-ghost" onClick={onRunHeroDemo}>
+                <span>Try StreamFlix</span>
+                <ArrowUpRight size={16} strokeWidth={2} aria-hidden="true" />
+              </button>
+            </motion.div>
           </div>
         </div>
-      </div>
-    </section>
+      </section>
+    </MotionConfig>
   );
 }
 
-export function LandingWorkflow() {
-  const diagramSpec = useMemo(
-    () =>
-      JSON.stringify({
-        layout: 'lanes',
-        curve: 'curve',
-        alt: 'Public URL passes through FirstRun Proxy into Control, Variant B, and Variant C arms evaluated by Flagsmith.',
-        input: { label: 'Public URL', icon: 'ui:search', meta: 'SSRF check' },
-        core: { label: 'Proxy Engine', icon: 'ui:server' },
-        lanes: [
-          { label: 'Control Arm', icon: 'ui:file-code', meta: 'Baseline DOM', done: true },
-          { label: 'Variant B', icon: 'ui:file-text', meta: '+AI & F12 edit', done: true },
-          { label: 'Variant C', icon: 'ui:git-branch', meta: '+Layout cut', done: true },
-        ],
-        output: { label: 'Bayesian Lift', icon: 'ui:check', done: true },
-      }),
-    [],
-  );
-
-  return (
-    <section className="section" id="workflow" aria-labelledby="workflow-h">
-      <div className="wrap">
-        <div className="section-head">
-          <h2 id="workflow-h">
-            Snapshot any site safely.{' '}
-            <span className="muted">Go from public URL to Bayesian inference in four steps.</span>
-          </h2>
-        </div>
-
-        <div className="grid wf-grid">
-          <article className="card card--row card--open span-6 m-nolift">
-            <h3>Route public pages through proxy</h3>
-            <p>
-              Strips restrictive frame headers, parses hero headlines and buttons, and splits traffic
-              across three deterministic Flagsmith arms.
-            </p>
-            <div className="panel panel--flush">
-              <div className="dg" data-diagram data-ui-loop>
-                <script
-                  type="application/json"
-                  dangerouslySetInnerHTML={{ __html: diagramSpec }}
-                />
-              </div>
-            </div>
-          </article>
-
-          <article className="card card--row card--open span-6 m-nolift">
-            <h3>Refine button copy in DOM diff</h3>
-            <p>
-              Adjust text, fill colour, pill radius, and noisy section visibility inside the live
-              inspector without touching your repository.
-            </p>
-            <div className="panel">
-              <div className="stage stage--fade-b">
-                <div
-                  className="at-corner fit"
-                  style={{ '--fit-max': '480px', '--ax': '28px', '--ay': '28px' }}
-                >
-                  <div className="ui ui-panel ui-diff" data-ui="diff-review">
-                    <div className="ui-diff__head">
-                      <svg className="ui-icon ui-diff__fold" viewBox="0 0 16 16" aria-hidden="true">
-                        <path d="m4.5 6.25 3.5 3.5 3.5-3.5" />
-                      </svg>
-                      <span className="ui-diff__tool" aria-hidden="true">
-                        <img src="/assets/ui/icons/typescript.svg" alt="" />
-                      </span>
-                      <span className="ui-diff__repo">firstrun/proxy</span>
-                      <i className="ui-diff__slash" aria-hidden="true">
-                        /
-                      </i>
-                      <span className="ui-diff__path">
-                        <span className="ui-diff__dir">streamflix/</span>
-                        <b>hero.html</b>
-                      </span>
-                      <span className="ui-spacer" />
-                      <span className="ui-diff__stat">
-                        <b className="is-add">
-                          <span className="ui-diff__was">+2</span>
-                          <span className="ui-diff__now">+3</span>
-                        </b>
-                        <b className="is-del">
-                          <span className="ui-diff__was">&minus;1</span>
-                          <span className="ui-diff__now">&minus;2</span>
-                        </b>
-                        <span className="ui-diff__bar" aria-hidden="true">
-                          <i className="is-add" />
-                          <i className="is-add" />
-                          <i className="is-del" />
-                        </span>
-                      </span>
-                    </div>
-
-                    <div className="ui-diff__hunk">
-                      <span>@@ -14,5 +14,6 @@</span>{' '}
-                      <em className="ui-diff__sig">section.hero &gt; form.cta</em>
-                    </div>
-
-                    <div className="ui-diff__lines">
-                      <div className="ui-diff__ln">
-                        <i>14</i>
-                        <i>14</i>
-                        <span className="ui-diff__code" data-i="1">
-                          {'  '}&lt;h1&gt;Unlimited movies, shows, and more&lt;/h1&gt;
-                        </span>
-                      </div>
-                      <div className="ui-diff__ln is-target" data-diff-target>
-                        <i>15</i>
-                        <i>15</i>
-                        <span className="ui-diff__code" data-i="1">
-                          {'  '}&lt;button class=&quot;cta&quot;&gt;
-                          <mark className="ui-diff__w">Get Started &gt;</mark>&lt;/button&gt;
-                        </span>
-                      </div>
-                      <div className="ui-diff__sug" data-diff-sug>
-                        <div className="ui-diff__ln is-add">
-                          <i />
-                          <i>15</i>
-                          <span className="ui-diff__code" data-i="1">
-                            {'  '}&lt;button class=&quot;cta&quot;&gt;
-                            <mark className="ui-diff__w">Start 14-day preview</mark>&lt;/button&gt;
-                          </span>
-                        </div>
-                      </div>
-
-                      <div className="ui-diff__thread">
-                        <div className="ui-diff__by">
-                          <span className="ui-avatar" data-tone="4">
-                            FS
-                          </span>
-                          <span className="ui-diff__name">FirstRun F12</span>
-                          <span className="ui-diff__time">98.4% win</span>
-                          <span className="ui-spacer" />
-                          <span className="ui-diff__act" data-diff-act>
-                            <button
-                              className="ui-btn ui-btn--sm ui-diff__apply"
-                              type="button"
-                              tabIndex={-1}
-                              data-diff-apply
-                            >
-                              <span className="ui-diff__lbl">Apply variant</span>
-                              <i className="ui-diff__spin" aria-hidden="true" />
-                            </button>
-                            <span className="ui-chip ui-diff__done">
-                              <svg viewBox="0 0 16 16" aria-hidden="true">
-                                <path
-                                  d="m4 8.4 2.6 2.6L12 5.4"
-                                  fill="none"
-                                  stroke="currentColor"
-                                  strokeWidth="1.8"
-                                  strokeLinecap="round"
-                                  strokeLinejoin="round"
-                                />
-                              </svg>
-                              Applied
-                            </span>
-                          </span>
-                        </div>
-                        <div className="ui-diff__msg">
-                          Explicit trial period improved CTA conversion in Variant B.
-                        </div>
-                      </div>
-
-                      <div className="ui-diff__ln">
-                        <i>16</i>
-                        <i>16</i>
-                        <span className="ui-diff__code" data-i="1">
-                          {'  '}&lt;p&gt;Starts at ₹149. Cancel at any time.&lt;/p&gt;
-                        </span>
-                      </div>
-                      <div className="ui-diff__ln">
-                        <i>17</i>
-                        <i>17</i>
-                        <span className="ui-diff__code" data-i="0">
-                          &lt;/form&gt;
-                        </span>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </article>
-        </div>
-      </div>
-    </section>
-  );
-}
-
-export function LandingStatement() {
-  return (
-    <section
-      className="section statement"
-      id="statement"
-      data-moment="letters-assemble"
-      aria-labelledby="statement-h"
-    >
-      <div className="wrap">
-        <h2 id="statement-h" className="mo-la__type">
-          Ship winners, not guesses
-        </h2>
-        <p className="mo-la__sub">
-          Continue below into the interactive workbench. Paste any public website URL or open a
-          sandbox to mutate real headlines and buttons across Desktop, Tablet, and Mobile viewports.
-        </p>
-      </div>
-    </section>
-  );
-}
-
-const FAQ_ITEMS = [
+const MARQUEE_ROW_ONE = [
   {
-    q: 'Does inspecting a URL modify the live website?',
-    a: 'No. FirstRun fetches public HTML through an SSRF-safe server route, caches an isolated snapshot, and tests DOM edits only inside the sandbox iframe and shareable /live links.',
+    type: 'media',
+    tag: 'LIVE PROXY',
+    title: 'CSP & Frame Header Stripping',
+    img: '/assets/case-proxy.jpg',
   },
   {
-    q: 'How does Flagsmith assign visitors to arms?',
-    a: 'Each visitor identifier resolves deterministically through @flagsmith/flagsmith traits across Control, Variant B, and Variant C while flushing page views and goal clicks.',
+    type: 'card',
+    tag: 'VARIANT SPLIT',
+    title: 'Control vs Variant B vs C',
+    stat: '+24.8%',
+    sub: 'Simulated Hero CTA Conversion Lift',
+    bars: [42, 86, 63],
   },
   {
-    q: 'Why can protected websites load inside the viewport?',
-    a: 'Sites like Wikipedia or Hacker News return X-Frame-Options and restrictive CSP headers. FirstRun strips frame blockers server-side and embeds lightweight attention tracking.',
+    type: 'media',
+    tag: 'STREAMFLIX PRESET',
+    title: 'Built-in Streaming Hero Lab',
+    img: '/assets/case-streamflix.jpg',
   },
   {
-    q: 'What works when remote Flagsmith credentials are absent?',
-    a: 'Preview Mode activates heuristic and Groq AI copy generation, split-screen comparison, F12 element picking, visual CSS overrides, and local click/scroll telemetry right away.',
+    type: 'card',
+    tag: 'F12 INSPECTOR',
+    title: 'Direct DOM Style Overrides',
+    stat: '0 Redeploys',
+    sub: 'Edit copy, padding & contrast inline',
+    bars: [68, 52, 91],
   },
 ];
 
-export function LandingFaq() {
-  return (
-    <section className="section" id="faq" aria-labelledby="faq-h">
-      <div className="wrap">
-        <div className="section-head">
-          <h2 id="faq-h">Questions and behavior</h2>
+const MARQUEE_ROW_TWO = [
+  {
+    type: 'media',
+    tag: 'FLAGSMITH ENGINE',
+    title: 'Deterministic Trait Bucketing',
+    img: '/assets/case-variants.jpg',
+  },
+  {
+    type: 'card',
+    tag: 'BAYESIAN PROOF',
+    title: 'Credible Interval Engine',
+    stat: '94.2%',
+    sub: 'Posterior confidence across exposures',
+    bars: [38, 79, 94],
+  },
+  {
+    type: 'media',
+    tag: 'TOGGLE CORE',
+    title: 'Instant Kill-Switch Control',
+    img: '/assets/float-toggle.jpg',
+  },
+  {
+    type: 'card',
+    tag: 'SAFE SANDBOX',
+    title: 'Zero Impact On Prod DOM',
+    stat: 'SSRF Safe',
+    sub: 'Private IP & metadata blocklists enforced',
+    bars: [88, 74, 96],
+  },
+];
+
+function MarqueeTile({ item }) {
+  if (item.type === 'media') {
+    return (
+      <div className="lp-marquee-tile is-media">
+        <img src={item.img} alt={item.title} decoding="async" />
+        <div className="lp-marquee-overlay">
+          <span>{item.tag}</span>
+          <strong>{item.title}</strong>
         </div>
-        <div className="faq grid">
-          {FAQ_ITEMS.map((item) => (
-            <div key={item.q} className="faq__item span-6">
-              <h3>{item.q}</h3>
-              <p>{item.a}</p>
-            </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="lp-marquee-tile is-card">
+      <div className="lp-marquee-card-top">
+        <span>{item.tag}</span>
+        <b>{item.stat}</b>
+      </div>
+      <div className="lp-marquee-bars" aria-hidden="true">
+        {item.bars.map((pct, i) => (
+          <div key={i} className="lp-marquee-bar-track">
+            <i style={{ width: `${pct}%` }} />
+          </div>
+        ))}
+      </div>
+      <div className="lp-marquee-card-foot">
+        <strong>{item.title}</strong>
+        <small>{item.sub}</small>
+      </div>
+    </div>
+  );
+}
+
+export function LandingMarquee() {
+  const sectionRef = useRef(null);
+  const { scrollYProgress } = useScroll({
+    target: sectionRef,
+    offset: ['start end', 'end start'],
+  });
+
+  const rowOneX = useTransform(scrollYProgress, [0, 1], ['-18%', '4%']);
+  const rowTwoX = useTransform(scrollYProgress, [0, 1], ['2%', '-20%']);
+
+  return (
+    <section id="showcase" ref={sectionRef} className="lp-marquee-section" aria-label="Live studio capabilities showcase">
+      <div className="lp-marquee-viewport">
+        <motion.div className="lp-marquee-track" style={{ x: rowOneX }}>
+          {[...MARQUEE_ROW_ONE, ...MARQUEE_ROW_ONE].map((item, idx) => (
+            <MarqueeTile key={`r1-${idx}`} item={item} />
+          ))}
+        </motion.div>
+
+        <motion.div className="lp-marquee-track" style={{ x: rowTwoX }}>
+          {[...MARQUEE_ROW_TWO, ...MARQUEE_ROW_TWO].map((item, idx) => (
+            <MarqueeTile key={`r2-${idx}`} item={item} />
+          ))}
+        </motion.div>
+      </div>
+    </section>
+  );
+}
+
+function ScrollChar({ char, progress, start, end }) {
+  const opacity = useTransform(progress, [start, end], [0.22, 1]);
+  return (
+    <motion.span style={{ opacity }} aria-hidden="true">
+      {char}
+    </motion.span>
+  );
+}
+
+function AnimatedThesisText({ text }) {
+  const containerRef = useRef(null);
+  const { scrollYProgress } = useScroll({
+    target: containerRef,
+    offset: ['start 0.82', 'end 0.32'],
+  });
+
+  const chars = useMemo(() => Array.from(text), [text]);
+  const total = chars.length;
+
+  return (
+    <p ref={containerRef} className="lp-thesis-copy" aria-label={text}>
+      {chars.map((char, idx) => {
+        const start = (idx / total) * 0.85;
+        const end = Math.min(1, start + 0.15);
+        return (
+          <ScrollChar
+            key={`${idx}-${char}`}
+            char={char}
+            progress={scrollYProgress}
+            start={start}
+            end={end}
+          />
+        );
+      })}
+    </p>
+  );
+}
+
+export function LandingThesis({ onNavigate }) {
+  return (
+    <section id="thesis" className="lp-thesis" aria-labelledby="thesis-h">
+      <div className="lp-thesis-floats" aria-hidden="true">
+        <FadeIn delay={0.1} x={-60} y={0} duration={0.85} className="lp-float lp-float-tl">
+          <img src="/assets/float-prism.jpg" alt="" />
+        </FadeIn>
+        <FadeIn delay={0.18} x={60} y={0} duration={0.85} className="lp-float lp-float-tr">
+          <img src="/assets/float-toggle.jpg" alt="" />
+        </FadeIn>
+        <FadeIn delay={0.22} x={-60} y={0} duration={0.85} className="lp-float lp-float-bl">
+          <img src="/assets/float-toggle.jpg" alt="" />
+        </FadeIn>
+        <FadeIn delay={0.28} x={60} y={0} duration={0.85} className="lp-float lp-float-br">
+          <img src="/assets/float-prism.jpg" alt="" />
+        </FadeIn>
+      </div>
+
+      <div className="lp-wrap lp-thesis-inner">
+        <FadeIn y={32}>
+          <h2 id="thesis-h" className="lp-hero-heading lp-section-heading">
+            WHY FIRSTRUN
+          </h2>
+        </FadeIn>
+
+        <AnimatedThesisText text="Shipping blind is expensive. FirstRun snapshots any public URL through an SSRF-safe proxy, generates three Flagsmith-backed AI variants, lets you tune pixels visually in F12 mode, and measures Bayesian lift before a single line hits production." />
+
+        <FadeIn delay={0.15} y={24}>
+          <Magnet padding={60} strength={6}>
+            <StudioLink onNavigate={onNavigate} className="lp-cta-primary">
+              Enter the Studio
+            </StudioLink>
+          </Magnet>
+        </FadeIn>
+      </div>
+    </section>
+  );
+}
+
+const CAPABILITIES = [
+  {
+    num: '01',
+    title: 'Live URL Proxy',
+    desc: 'Inspect any public webpage safely server-side, rewrite relative assets with <base>, and strip restrictive frame or CSP headers for real-time experimentation.',
+  },
+  {
+    num: '02',
+    title: 'AI Variant Engine',
+    desc: 'Analyze DOM structure, hero headlines, and conversion CTAs to synthesize distinct Control, Variant B, and Variant C directions in one click.',
+  },
+  {
+    num: '03',
+    title: 'F12 Visual Inspector',
+    desc: 'Click straight inside the live proxied viewport to pick any DOM node, tweak typography, surface contrast, or spacing, and persist custom overrides.',
+  },
+  {
+    num: '04',
+    title: 'Flagsmith Control Sync',
+    desc: 'Push split configurations and remote experiment keys straight to Flagsmith so visitors receive deterministic bucket assignments per identity.',
+  },
+  {
+    num: '05',
+    title: 'Bayesian Telemetry',
+    desc: 'Monitor exposure counts, click conversions, credible intervals, and lift probabilities side-by-side without external analytics clutter.',
+  },
+];
+
+export function LandingCapabilities() {
+  return (
+    <section id="capabilities" className="lp-capabilities" aria-labelledby="capabilities-h">
+      <div className="lp-wrap lp-capabilities-inner">
+        <FadeIn y={36}>
+          <h2 id="capabilities-h" className="lp-capabilities-heading">
+            CAPABILITIES
+          </h2>
+        </FadeIn>
+
+        <div className="lp-capabilities-list">
+          {CAPABILITIES.map((cap, idx) => (
+            <FadeIn key={cap.num} delay={idx * 0.08} y={28}>
+              <article className="lp-cap-row">
+                <span className="lp-cap-num">{cap.num}</span>
+                <div className="lp-cap-body">
+                  <h3>{cap.title}</h3>
+                  <p>{cap.desc}</p>
+                </div>
+              </article>
+            </FadeIn>
           ))}
         </div>
       </div>
@@ -457,73 +515,180 @@ export function LandingFaq() {
   );
 }
 
-export function LandingFooter({ onOpenWorkbench }) {
+const PROJECTS = [
+  {
+    num: '01',
+    category: 'BUILT-IN SANDBOX',
+    title: 'StreamFlix Studio',
+    href: '/studio?demo=streamflix',
+    image: '/assets/case-streamflix.jpg',
+    cards: [
+      {
+        label: 'VARIANT B / HERO COPY',
+        metric: '+21.4% Lift',
+        detail: 'Side-by-side streaming hero headline & CTA contrast comparison.',
+      },
+      {
+        label: 'FLAGSMITH SPLIT',
+        metric: '50 / 50 Active',
+        detail: 'Zero-redeploy toggle state synced cleanly with deterministic IDs.',
+      },
+    ],
+  },
+  {
+    num: '02',
+    category: 'LIVE DOCS PROXY',
+    title: 'Flagsmith Docs Lab',
+    href: '/studio?demo=flagsmith-docs',
+    image: '/assets/case-variants.jpg',
+    cards: [
+      {
+        label: 'DOM SIGNAL TARGET',
+        metric: '3 Variants Ready',
+        detail: 'Developer onboarding quickstart CTA re-weighted dynamically.',
+      },
+      {
+        label: 'F12 LIVE OVERRIDE',
+        metric: '< 12ms Inject',
+        detail: 'Safe HTML snapshot injection without modifying upstream docs.',
+      },
+    ],
+  },
+  {
+    num: '03',
+    category: 'CSP STRIPPER EDGE',
+    title: 'Hacker News Live',
+    href: '/studio?demo=hacker-news',
+    image: '/assets/case-proxy.jpg',
+    cards: [
+      {
+        label: 'SECURITY REWRITE',
+        metric: 'XFO Bypassed',
+        detail: 'Renders strict third-party headers cleanly inside sandboxed studio.',
+      },
+      {
+        label: 'CONVERSION BAR',
+        metric: 'Tracked Signal',
+        detail: 'Injects sticky Flagsmith experiment bar directly above live content.',
+      },
+    ],
+  },
+];
+
+function StackingProjectCard({ project, index, total, onNavigate }) {
+  const containerRef = useRef(null);
+  const { scrollYProgress } = useScroll({
+    target: containerRef,
+    offset: ['start end', 'start start'],
+  });
+
+  const targetScale = 1 - (total - 1 - index) * 0.04;
+  const scale = useTransform(scrollYProgress, [0, 1], [1, targetScale]);
+
   return (
-    <footer className="footer closing footer--columns ground-inverse" aria-labelledby="close-h">
-      <div className="wrap">
-        <div className="closing__cta close--type">
-          <div className="section-head">
-            <h2 id="close-h">Run a live UI test before you deploy</h2>
+    <div ref={containerRef} className="lp-project-slot">
+      <motion.article
+        className="lp-project-card"
+        style={{
+          scale,
+          top: `calc(88px + ${index * 26}px)`,
+        }}
+      >
+        <div className="lp-project-top">
+          <div className="lp-project-meta">
+            <span className="lp-project-num">{project.num}</span>
+            <div>
+              <span className="lp-project-tag">{project.category}</span>
+              <h3>{project.title}</h3>
+            </div>
           </div>
-          <a
-            className="btn btn--primary btn--xl btn--wide"
-            href="#workbench"
-            onClick={(e) => {
-              if (onOpenWorkbench) {
-                e.preventDefault();
-                onOpenWorkbench();
-              }
-            }}
+
+          <StudioLink
+            href={project.href}
+            onNavigate={onNavigate}
+            className="lp-cta-project"
           >
-            Open workbench
-            {ARROW_SVG}
+            Live Project
+          </StudioLink>
+        </div>
+
+        <div className="lp-project-grid">
+          <div className="lp-project-specs">
+            {project.cards.map((spec) => (
+              <div key={spec.label} className="lp-project-spec-card">
+                <div className="lp-spec-head">
+                  <span>{spec.label}</span>
+                  <strong>{spec.metric}</strong>
+                </div>
+                <p>{spec.detail}</p>
+              </div>
+            ))}
+          </div>
+
+          <div className="lp-project-media">
+            <img src={project.image} alt={`${project.title} 3D visual showcase`} decoding="async" />
+          </div>
+        </div>
+      </motion.article>
+    </div>
+  );
+}
+
+export function LandingProjects({ onNavigate }) {
+  return (
+    <section id="projects" className="lp-projects" aria-labelledby="projects-h">
+      <div className="lp-wrap lp-projects-inner">
+        <FadeIn y={36}>
+          <h2 id="projects-h" className="lp-hero-heading lp-section-heading">
+            PROJECTS
+          </h2>
+        </FadeIn>
+
+        <div className="lp-projects-stack">
+          {PROJECTS.map((project, idx) => (
+            <StackingProjectCard
+              key={project.num}
+              project={project}
+              index={idx}
+              total={PROJECTS.length}
+              onNavigate={onNavigate}
+            />
+          ))}
+        </div>
+      </div>
+    </section>
+  );
+}
+
+export function LandingFooter({ onNavigate }) {
+  return (
+    <footer className="lp-footer">
+      <div className="lp-wrap lp-footer-inner">
+        <div className="lp-footer-top">
+          <div>
+            <h2>
+              SHIP ON SIGNAL,
+              <br />
+              <span>NOT GUESSWORK.</span>
+            </h2>
+            <Magnet padding={50} strength={6}>
+              <StudioLink onNavigate={onNavigate} className="lp-cta-primary">
+                Launch Studio
+              </StudioLink>
+            </Magnet>
+          </div>
+
+          <a href="#top" className="lp-back-top">
+            Back to top ↑
           </a>
         </div>
 
-        <div className="closing__links">
-          <div className="grid">
-            <div className="span-6 stack-5">
-              <a className="footer__mark" href="#top">
-                <span className="mark" data-mark="arc" aria-hidden="true" />
-                FirstRun Studio
-              </a>
-            </div>
-            <div className="span-3 start-7 footer__col">
-              <h3>Sections</h3>
-              <ul>
-                <li>
-                  <a href="#workflow">Workflow</a>
-                </li>
-                <li>
-                  <a href="#statement">Overview</a>
-                </li>
-                <li>
-                  <a href="#workbench">Workbench</a>
-                </li>
-              </ul>
-            </div>
-            <div className="span-3 footer__col">
-              <h3>Capabilities</h3>
-              <ul>
-                <li>
-                  <a href="#workbench">SSRF-safe proxy</a>
-                </li>
-                <li>
-                  <a href="#workbench">F12 DOM editor</a>
-                </li>
-                <li>
-                  <a href="#faq">Flagsmith lift</a>
-                </li>
-              </ul>
-            </div>
-          </div>
-
-          <div className="footer__legal">
-            <span>&copy; 2026 FirstRun Studio</span>
-            <span>
-              <a href="#faq">Architecture</a> &nbsp; <a href="#workbench">Live Proxy</a>
-            </span>
-          </div>
+        <div className="lp-footer-bottom">
+          <span className="lp-footer-brand">
+            firstrun<span>.</span>
+          </span>
+          <small>Flagsmith Live Experimentation Workbench</small>
+          <small>© 2026 FirstRun Studio</small>
         </div>
       </div>
     </footer>

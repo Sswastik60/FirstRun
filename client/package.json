@@ -10,8 +10,11 @@
   },
   "dependencies": {
     "@flagsmith/flagsmith": "^12.6.0",
+    "framer-motion": "^14.14.0",
+    "lucide-react": "^1.83.0",
     "react": "^19.1.0",
-    "react-dom": "^19.1.0"
+    "react-dom": "^19.1.0",
+    "three": "^0.187.0"
   },
   "devDependencies": {
     "@vitejs/plugin-react": "^4.4.1",

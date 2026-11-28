@@ -48,11 +48,10 @@ export function JudgePresetBar({
         <div>
           <h3 id="launch-heading" className="section-heading">
             <IconTerminal size={17} />
-            Experiment Command Bar
+            Start with a website
           </h3>
           <p className="hint-text hint-text-spaced">
-            Inspect any public URL to snapshot the DOM, synthesize A/B/C variants with AI, and
-            publish a shareable Flagsmith link.
+            Enter a public URL to create a snapshot and explore variations.
           </p>
         </div>
 
@@ -64,8 +63,7 @@ export function JudgePresetBar({
             }`}
           >
             <span className="status-dot" aria-hidden="true" />
-            Flagsmith Sync:{' '}
-            {statusInfo?.flagsmithAdminConfigured ? 'Armed' : 'Needs Admin Key'}
+            Flagsmith: {statusInfo?.flagsmithAdminConfigured ? 'Connected' : 'Not connected'}
           </span>
         </div>
       </div>
@@ -113,7 +111,7 @@ export function JudgePresetBar({
         </div>
         <button type="submit" className="wb-btn wb-btn-primary" disabled={isLoading}>
           <IconSparkles size={16} />
-          {isLoading ? 'Synthesizing Variants…' : 'Inspect & Mutate'}
+          {isLoading ? 'Creating experiment…' : 'Create experiment'}
         </button>
         <button
           type="button"
@@ -136,7 +134,7 @@ export function JudgePresetBar({
         <form className="html-fallback-form" onSubmit={handleHtmlSubmit}>
           <div className="field-group">
             <label htmlFor="raw-html-input" className="field-label">
-              Raw HTML Snapshot (for strict WAF-protected origins)
+              Paste HTML for sites that cannot be loaded directly
             </label>
             <textarea
               id="raw-html-input"
@@ -153,7 +151,7 @@ export function JudgePresetBar({
               className="wb-btn wb-btn-secondary"
               disabled={isLoading || !htmlInput.trim()}
             >
-              Create Snapshot from Pasted HTML
+              Create experiment from HTML
             </button>
           </div>
         </form>

@@ -250,13 +250,13 @@ export function LiveProxyViewport({
         <div>
           <h3 id="viewport-heading" className="section-heading">
             <IconActivity size={17} />
-            Spatial Live Viewport
+            Live preview
           </h3>
           <p className="hint-text hint-text-spaced">
             {viewMode === 'compare'
-              ? 'Split Reality Compare: baseline on left, editable AI mutation on right.'
+              ? 'Compare the original and a variant side by side.'
               : pickMode
-                ? 'Precision Picker active: click any button, headline, or section inside the viewport.'
+                ? 'Click a button, headline, or section in the preview to edit it.'
                 : previewOverride
                   ? `Previewing "${previewOverride}" — switch back to Flagsmith Live for real conversion tracking.`
                   : `Flagsmith Live (${activeFlagKey}): visitor ${shortId(anonId)} assigned "${activeSingleVariantKey}".`}
@@ -285,7 +285,7 @@ export function LiveProxyViewport({
             onClick={onToggleViewMode}
           >
             <IconSplit size={14} />
-            Split Compare
+            Compare
           </button>
           <button
             type="button"
@@ -303,7 +303,7 @@ export function LiveProxyViewport({
             onClick={onTogglePickMode}
           >
             <IconCrosshair size={14} />
-            {pickMode ? 'Picking Active' : 'Pick Element'}
+            {pickMode ? 'Picking element' : 'Pick element'}
           </button>
           <button
             type="button"

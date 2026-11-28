@@ -1,95 +1,27 @@
 <!doctype html>
-<html
-  lang="en"
-  data-type="software"
-  data-radius="soft"
-  data-ground="sage"
-  data-buttons="arrow"
-  data-motion
->
+<html lang="en">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <meta name="site-kind" content="software" />
-    <meta name="page-type" content="software" />
     <title>FirstRun Studio: Live UI tests for web teams</title>
     <meta
       name="description"
-      content="Inspect any public URL through an SSRF-safe proxy, generate three UI variants with Groq AI, refine styles in an F12 inspector, and read Flagsmith Bayesian win probabilities."
+      content="Turn any webpage into an experiment. Inspect any public URL, generate three UI variants, refine styles visually in F12 mode, and track Flagsmith Bayesian lift."
     />
     <meta property="og:type" content="website" />
     <meta property="og:title" content="FirstRun Studio: Live UI tests for web teams" />
     <meta
       property="og:description"
-      content="Snapshot any public site, author DOM variants visually, and prove causal conversion lift in Flagsmith."
+      content="Turn any webpage into an experiment. Explore variations, compare side by side, and discover what works."
     />
-    <meta property="og:image" content="/share.jpg" />
-    <meta name="twitter:card" content="summary_large_image" />
-    <meta name="theme-color" content="#161c1a" />
+    <meta name="theme-color" content="#0c0c0c" />
     <link
       rel="icon"
-      href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='6' fill='%23161c1a'/><path d='M8 20a8 8 0 0 1 16 0' fill='none' stroke='%239fc7b8' stroke-width='2.6' stroke-linecap='round'/><circle cx='16' cy='21' r='2.5' fill='%23e3e2da'/></svg>"
+      href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='6' fill='%23111612'/><path d='M8 20a8 8 0 0 1 16 0' fill='none' stroke='%23c7f55d' stroke-width='2.6' stroke-linecap='round'/><circle cx='16' cy='21' r='2.5' fill='%23f5f5ed'/></svg>"
     />
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link
-      href="https://fonts.googleapis.com/css2?family=Urbanist:wght@400..700&family=DM+Mono:wght@400;500&display=swap"
-      rel="stylesheet"
-    />
-    <link rel="stylesheet" href="/assets/system.css" />
-    <link rel="stylesheet" href="/assets/ui/cards.css" />
-    <link rel="stylesheet" href="/assets/motion/motion.css" />
-    <link rel="stylesheet" href="/assets/backgrounds/backgrounds.css" />
-    <link rel="stylesheet" href="/assets/layout/layout.css" />
-    <link rel="stylesheet" href="/assets/icons/icon.css" />
-    <link rel="stylesheet" href="/assets/ui/base.css" />
-    <link rel="stylesheet" href="/assets/ui/diff-review/fragment.css" />
-    <link rel="stylesheet" href="/assets/diagrams/diagram.css" />
-    <style>
-      :root {
-        --p-bg: #161c1a;
-        --p-surface: #1f2725;
-        --p-ink: #e3e2da;
-        --p-muted: #8e948d;
-        --p-accent: #9fc7b8;
-        --p-accent-ink: #161c1a;
-        --p-action: #9fc7b8;
-        --p-action-ink: #161c1a;
-        --p-inv-bg: #e3e2da;
-        --p-inv-surface: #d3d2cb;
-        --p-inv-ink: #161c1a;
-        --p-inv-muted: #555a55;
-        --p-inv-accent: #161c1a;
-        --p-inv-accent-ink: #e3e2da;
-        --p-inv-action: #161c1a;
-        --p-inv-action-ink: #e3e2da;
-        --font-display: "Urbanist", system-ui, sans-serif;
-        --font-text: "Urbanist", system-ui, sans-serif;
-        --font-mono: "DM Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
-        --display-weight: 500;
-        --display-tracking: -0.03em;
-        --display-tracking-xl: -0.04em;
-      }
-    </style>
-    <script>
-      document.documentElement.classList.add('m-enter');
-      setTimeout(() => document.documentElement.classList.add('m-enter-done'), 700);
-    </script>
-    <script src="/assets/backgrounds/backgrounds.js"></script>
-    <script>
-      document.documentElement.classList.add('mo-js');
-      setTimeout(() => document.documentElement.classList.add('mo-safe'), 2500);
-    </script>
-    <link rel="modulepreload" href="/assets/moments/moments.js" />
-    <link rel="modulepreload" href="/assets/moments/lib.js" />
-    <link rel="modulepreload" href="/assets/moments/letters-assemble/moment.js" />
   </head>
   <body>
     <div id="root"></div>
     <script type="module" src="/src/main.jsx"></script>
-    <script type="module" src="/assets/system.js"></script>
-    <script type="module" src="/assets/motion/motion.js"></script>
-    <script type="module" src="/assets/layout/layout.js"></script>
-    <script type="module" src="/assets/diagrams/mount.js"></script>
   </body>
 </html>
