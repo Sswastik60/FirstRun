@@ -36,7 +36,7 @@ Used on desktop monitors for side-by-side variant authoring and F12 inspection, 
 ## Evidence on Hand
 
 - Live presets: `streamflix-demo`, `flagsmith-docs`, `wikipedia-ab`, `hacker-news`.
-- Local backend unit/integration suite: `server/test/app.test.js` and `server/test/proxy.test.js` (13 tests).
+- Local backend unit/integration suite: `server/test/app.test.js`, `server/test/proxy.test.js`, and `server/test/variant-labels.test.js` (15 tests).
 - No synthetic claims or fabricated customer benchmarks; any unconfigured Flagsmith/AI state must be labeled honestly.
 
 ## Product Principles
