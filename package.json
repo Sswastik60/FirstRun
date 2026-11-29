@@ -5,11 +5,11 @@
   "type": "module",
   "description": "FirstRun — Flagsmith developer onboarding A/B experiment (Toggle Wars Track 01)",
   "scripts": {
-    "install:all": "npm --prefix server install && npm --prefix client install",
+    "install:all": "npm --prefix server install && npm --prefix client install && npm --prefix cinematic-frontend install",
     "dev:server": "npm --prefix server run dev",
     "dev:client": "npm --prefix client run dev",
     "dev": "node scripts/dev.js",
-    "build": "npm --prefix client run build",
+    "build": "npm --prefix client run build && npm --prefix cinematic-frontend run build",
     "test": "npm --prefix server test",
     "simulate": "node scripts/simulate-traffic.js",
     "start": "npm --prefix server start"

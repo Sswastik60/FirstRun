@@ -31,6 +31,7 @@ import {
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const clientDistDir = path.resolve(__dirname, '../../client/dist');
+const cinematicDistDir = path.resolve(__dirname, '../../cinematic-frontend/dist');
 
 function logSecondaryTelemetry(req, outcome, code = null) {
   const anonId = req.get('x-firstrun-anon-id') || 'unknown';
@@ -470,6 +471,9 @@ export function createApp({ pageFetcher = fetchPublicPage, aiGenerator = generat
 
   if (fs.existsSync(clientDistDir)) {
     const indexPath = path.join(clientDistDir, 'index.html');
+    const cinematicIndexPath = path.join(cinematicDistDir, 'index.html');
+    const hasCinematicLanding = fs.existsSync(cinematicIndexPath);
+
     const serveConfiguredIndex = (_req, res) => {
       const runtimeConfig = {
         VITE_FLAGSMITH_ENV_KEY: (process.env.VITE_FLAGSMITH_ENV_KEY || '').trim(),
@@ -485,8 +489,13 @@ export function createApp({ pageFetcher = fetchPublicPage, aiGenerator = generat
       res.send(html);
     };
 
-    app.get('/', serveConfiguredIndex);
-    app.use(express.static(clientDistDir));
+    app.get('/', (req, res) =>
+      hasCinematicLanding ? res.sendFile(cinematicIndexPath) : serveConfiguredIndex(req, res),
+    );
+    if (hasCinematicLanding) {
+      app.use(express.static(cinematicDistDir, { index: false }));
+    }
+    app.use(express.static(clientDistDir, { index: false }));
     app.get(/^(?!\/api|\/live).*/, serveConfiguredIndex);
   }
 

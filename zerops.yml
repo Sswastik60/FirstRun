@@ -9,10 +9,12 @@ zerops:
         - package.json
         - server
         - client/dist
+        - cinematic-frontend/dist
         - client/node_modules/@flagsmith
       cache:
         - server/node_modules
         - client/node_modules
+        - cinematic-frontend/node_modules
     run:
       base: nodejs@22
       ports:

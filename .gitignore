@@ -2,10 +2,12 @@
 node_modules/
 client/node_modules/
 server/node_modules/
+cinematic-frontend/node_modules/
 
 # Build outputs
 dist/
 client/dist/
+cinematic-frontend/dist/
 build/
 
 # Environment & secrets (keep secrets out of GitHub!)
