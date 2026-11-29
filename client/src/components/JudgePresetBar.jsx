@@ -59,11 +59,20 @@ export function JudgePresetBar({
           <span className="meta-pill">AI: {statusInfo?.llmProvider || 'heuristic'}</span>
           <span
             className={`meta-pill ${
-              statusInfo?.flagsmithAdminConfigured ? 'meta-pill-live' : 'meta-pill-warn'
+              statusInfo?.flagsmithAdminReachable && statusInfo?.flagsmithSdkReachable
+                ? 'meta-pill-live'
+                : 'meta-pill-warn'
             }`}
+            title={statusInfo?.flagsmithReachableError || 'Flagsmith Live Status'}
           >
             <span className="status-dot" aria-hidden="true" />
-            Flagsmith: {statusInfo?.flagsmithAdminConfigured ? 'Connected' : 'Not connected'}
+            {!statusInfo
+              ? 'Flagsmith: Checking…'
+              : statusInfo.flagsmithAdminReachable && statusInfo.flagsmithSdkReachable
+                ? 'Flagsmith: Live Connected'
+                : statusInfo.flagsmithAdminConfigured
+                  ? 'Flagsmith: Server Offline'
+                  : 'Flagsmith: Not Configured'}
           </span>
         </div>
       </div>

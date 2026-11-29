@@ -12,7 +12,6 @@ import {
   ARCHITECTURE_PILLARS,
   SECTION_LINKS,
   STUDIO_URL,
-  TELEMETRY_FEED,
   WORKFLOW_MODULES,
 } from './data/studioData.js';
 import './style.css';
@@ -161,27 +160,9 @@ function OverviewScrollExperience({ activeStageIdx, onSelectStage, onJumpSection
     <main id="main" className="overview-main">
       {/* 01 HERO SECTION (0%..16%) */}
       <section id="top" className="sec-hero" aria-label="Hero showcase">
-        <div className="hero-side-feed">
-          <div className="hero-feed-head">
-            <span>DISPATCH / LIVE TELEMETRY</span>
-            <i className="pulse-dot" aria-hidden="true" />
-          </div>
-          <div className="hero-feed-list">
-            {TELEMETRY_FEED.map((item) => (
-              <div key={item.date} className="hero-feed-item">
-                <div className="hero-feed-meta">
-                  <span>{item.date}</span>
-                  <span>{item.tag}</span>
-                </div>
-                <p>{item.text}</p>
-              </div>
-            ))}
-          </div>
-        </div>
-
-        <div className="hero-lower-copy">
-          <p>
-            Turn any public URL into an editable multi-variant sandbox powered by Flagsmith, AI synthesis, and Bayesian proof.
+        <div className="hero-clean-footer">
+          <p className="hero-whisper">
+            Turn any public URL into a Flagsmith-governed A/B/C experiment without editing prod.
           </p>
           <div className="hero-cta-row">
             <a href={STUDIO_URL} className="hud-pill-btn is-primary">

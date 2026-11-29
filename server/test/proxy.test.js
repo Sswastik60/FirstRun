@@ -238,6 +238,12 @@ test('experiment snapshot, StreamFlix preset, attention tracking, and proxy rout
     const bayesianJson = await bayesianRes.json();
     assert.equal(bayesianJson.attention.variants.prefilled.clicks, 1);
     assert.equal(bayesianJson.attention.topElements[0].selector, 'a.btn');
+
+    // 4. Same-origin Flagsmith SDK proxy enforces strict public SDK allowlist (blocks Admin paths)
+    const blockedAdminRes = await fetch(`${baseUrl}/api/flagsmith-sdk/projects/1/features/`);
+    assert.equal(blockedAdminRes.status, 403);
+    const blockedEventsGet = await fetch(`${baseUrl}/api/flagsmith-events/v1/events`);
+    assert.equal(blockedEventsGet.status, 403);
   } finally {
     await new Promise((resolve, reject) => server.close((err) => (err ? reject(err) : resolve())));
   }

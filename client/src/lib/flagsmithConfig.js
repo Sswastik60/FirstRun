@@ -45,6 +45,15 @@ function isBrowserOnLoopback() {
   return host === 'localhost' || host === '127.0.0.1';
 }
 
+function resolveUrlMaybeRelative(rawUrl) {
+  const val = String(rawUrl || '').trim();
+  if (!val) return '';
+  if (val.startsWith('/') && typeof window !== 'undefined' && window.location?.origin) {
+    return `${window.location.origin}${val}`;
+  }
+  return val;
+}
+
 export function getFlagsmithEnvConfig() {
   const runtime =
     typeof window !== 'undefined' && window.__FIRSTRUN_CONFIG__
@@ -55,22 +64,26 @@ export function getFlagsmithEnvConfig() {
     import.meta.env.VITE_FLAGSMITH_ENV_KEY ||
     ''
   ).trim();
-  const api = (
+  const rawApi = (
     runtime.VITE_FLAGSMITH_API_URL ||
     import.meta.env.VITE_FLAGSMITH_API_URL ||
     ''
   ).trim();
-  const eventsApiUrl = (
+  const rawEventsApi = (
     runtime.VITE_FLAGSMITH_EVENTS_API_URL ||
     import.meta.env.VITE_FLAGSMITH_EVENTS_API_URL ||
     ''
   ).trim();
+  const api = resolveUrlMaybeRelative(rawApi);
+  const eventsApiUrl = resolveUrlMaybeRelative(rawEventsApi);
   const apiBaseUrl = (import.meta.env.VITE_API_BASE_URL || '').trim().replace(/\/$/, '');
 
   const hasValidKey =
     Boolean(envKey) && envKey !== 'your_client_side_environment_key_here';
   const isLocalUrlOnRemoteHost =
     hasValidKey && isLoopbackUrl(api) && !isBrowserOnLoopback();
+  const serverUnreachable =
+    typeof runtime.FLAGSMITH_REACHABLE === 'boolean' && !runtime.FLAGSMITH_REACHABLE;
 
   return {
     envKey,
@@ -78,7 +91,9 @@ export function getFlagsmithEnvConfig() {
     eventsApiUrl,
     apiBaseUrl,
     isLocalUrlOnRemoteHost,
-    isConfigured: hasValidKey && !isLocalUrlOnRemoteHost,
+    serverUnreachable,
+    serverError: runtime.FLAGSMITH_ERROR || null,
+    isConfigured: hasValidKey && !isLocalUrlOnRemoteHost && !serverUnreachable,
   };
 }
 

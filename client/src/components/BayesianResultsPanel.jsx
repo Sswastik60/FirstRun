@@ -30,7 +30,7 @@ function CredibleIntervalChart({ variants }) {
                 y1={8}
                 x2={tx}
                 y2={height - 22}
-                stroke={tick === 0 ? '#9f998c' : '#e6e2d8'}
+                stroke={tick === 0 ? 'rgba(255,255,255,0.34)' : 'rgba(255,255,255,0.12)'}
                 strokeDasharray={tick === 0 ? '3 3' : undefined}
                 strokeWidth={tick === 0 ? '1.3' : '1'}
               />
@@ -38,7 +38,7 @@ function CredibleIntervalChart({ variants }) {
                 x={tx}
                 y={height - 6}
                 textAnchor="middle"
-                fill="#585d64"
+                fill="#9aa4b2"
                 fontSize="10"
                 fontFamily="JetBrains Mono, monospace"
               >
@@ -53,16 +53,16 @@ function CredibleIntervalChart({ variants }) {
           const x2 = toX(t.ciHighPct);
           const xm = toX(t.liftPct ?? 0);
           const strokeColor = t.crossesZero
-            ? '#b45309'
+            ? '#f59e0b'
             : t.ciLowPct > 0
-              ? '#047857'
-              : '#b91c1c';
+              ? '#c7f55d'
+              : '#f87171';
           return (
             <g key={t.variant}>
               <text
                 x="6"
                 y={y + 4}
-                fill="#101214"
+                fill="#eef2f7"
                 fontSize="11"
                 fontFamily="JetBrains Mono, monospace"
               >
@@ -77,7 +77,7 @@ function CredibleIntervalChart({ variants }) {
                 strokeWidth="4"
                 strokeLinecap="round"
               />
-              <circle cx={xm} cy={y} r="5" fill="#ffffff" stroke={strokeColor} strokeWidth="2.2" />
+              <circle cx={xm} cy={y} r="5" fill="#0b0e14" stroke={strokeColor} strokeWidth="2.2" />
             </g>
           );
         })}
@@ -328,10 +328,47 @@ export function BayesianResultsPanel({ experiment, apiBaseUrl, signalTick }) {
               )}
             </div>
           ) : (
-            <p className="hint-text">
-              Synced to Flagsmith (#{experiment.flagsmithSync?.flagsmithExperimentId}). Waiting for
-              50+ identities per arm to populate Bayesian intervals.
-            </p>
+            <div className="bayesian-bars">
+              {bayesian?.exposures && Object.keys(bayesian.exposures).length > 0 && (
+                <div className="metric-block">
+                  <div className="field-label">
+                    Live Flagsmith Exposures (<code>$flag_exposure</code>)
+                  </div>
+                  <div className="exposure-pills">
+                    {Object.entries(bayesian.exposures).map(([arm, count]) => (
+                      <span key={arm} className="meta-pill meta-pill-live">
+                        {arm}: {count}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              )}
+              {bayesian?.warehouseSummary && (
+                <div className="metric-block">
+                  <div className="field-label">
+                    Flagsmith Event Ingestion ({bayesian.warehouseSummary.name})
+                  </div>
+                  <div className="exposure-pills">
+                    <span className="meta-pill meta-pill-live">
+                      {bayesian.warehouseSummary.totalEventsReceived} events ingested
+                    </span>
+                    <span className="meta-pill">
+                      {bayesian.warehouseSummary.uniqueEventsCount} event types
+                    </span>
+                    {Array.isArray(bayesian.warehouseSummary.eventNames) &&
+                      bayesian.warehouseSummary.eventNames.slice(0, 4).map((ev) => (
+                        <code key={ev}>{ev}</code>
+                      ))}
+                  </div>
+                </div>
+              )}
+              <p className="hint-text">
+                Flagsmith Experiment #{experiment.flagsmithSync?.flagsmithExperimentId} (<code>{experiment.flagKey}</code>) active ({bayesian.experimentStatus || 'running'}). Gathering 50+ identities per arm for full 95% credible intervals.
+              </p>
+              {bayesian.refreshWarning && (
+                <p className="hint-text">Note: {bayesian.refreshWarning}</p>
+              )}
+            </div>
           )}
         </div>
       </div>

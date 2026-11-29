@@ -1,7 +1,8 @@
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
-import { ArrowUpRight, Menu, Pause, Play, RotateCcw, Volume2, VolumeX, X } from 'lucide-react';
-import { SECTION_LINKS, STUDIO_URL } from '../data/studioData.js';
+import { AnimatePresence, motion } from 'framer-motion';
+import { ArrowUpRight, Menu, Pause, Play, RotateCcw, Settings, Volume2, VolumeX, X } from 'lucide-react';
+import { SECTION_LINKS, STUDIO_URL, TELEMETRY_FEED } from '../data/studioData.js';
 
 /**
  * Interactive 3D Quaternion Trackball matching reference 1.mp4 right-side HUD.
@@ -96,6 +97,26 @@ export default function HudOverlay({
   isLightStage,
 }) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const popoverRef = useRef(null);
+
+  useEffect(() => {
+    if (!settingsOpen) return undefined;
+    const onKey = (e) => {
+      if (e.key === 'Escape') setSettingsOpen(false);
+    };
+    const onPointerDown = (e) => {
+      if (popoverRef.current && !popoverRef.current.contains(e.target)) {
+        setSettingsOpen(false);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    window.addEventListener('pointerdown', onPointerDown);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      window.removeEventListener('pointerdown', onPointerDown);
+    };
+  }, [settingsOpen]);
 
   const handleNavClick = (viewKey, e) => {
     e.preventDefault();
@@ -228,36 +249,104 @@ export default function HudOverlay({
         onInteract={() => onSoundTick?.(460)}
       />
 
-      {/* Bottom-Left Live Shader Material Sliders */}
-      <div className="hud-shader-panel" aria-label="Optical Prism Material Controls">
-        <div className="hud-shader-title">Prism Material</div>
-        <label className="hud-slider-row">
-          <span>roughness</span>
-          <b>{roughness.toFixed(2)}</b>
-          <input
-            type="range"
-            min="0"
-            max="1"
-            step="0.01"
-            value={roughness}
-            onChange={(e) => onChangeRoughness(parseFloat(e.target.value))}
-          />
-        </label>
-        <label className="hud-slider-row">
-          <span>noiseScale</span>
-          <b>{noiseScale.toFixed(2)}</b>
-          <input
-            type="range"
-            min="0.1"
-            max="1.8"
-            step="0.02"
-            value={noiseScale}
-            onChange={(e) => onChangeNoiseScale(parseFloat(e.target.value))}
-          />
-        </label>
-      </div>
+      {/* Unified Bottom Settings & Telemetry Popover Drawer */}
+      <AnimatePresence>
+        {settingsOpen && (
+          <motion.div
+            ref={popoverRef}
+            className="hud-settings-popover"
+            role="dialog"
+            aria-label="Studio settings and telemetry"
+            initial={{ opacity: 0, y: 12, scale: 0.98 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: 10, scale: 0.98 }}
+            transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+          >
+            <div className="hud-pop-head">
+              <span>STUDIO SETTINGS &amp; TELEMETRY</span>
+              <button
+                type="button"
+                className="hud-reset-btn"
+                onClick={() => setSettingsOpen(false)}
+                aria-label="Close settings"
+              >
+                <X size={12} />
+              </button>
+            </div>
 
-      {/* Persistent Bottom Telemetry & Sound Bar (Matches 00:06-00:50 Chrome) */}
+            <div className="hud-pop-section">
+              <div className="hud-pop-subhead">
+                <span>PRISM MATERIAL</span>
+                <button
+                  type="button"
+                  className="hud-pop-mini-btn"
+                  onClick={onResetQuat}
+                >
+                  <RotateCcw size={10} /> Reset Axis
+                </button>
+              </div>
+              <label className="hud-slider-row">
+                <span>roughness</span>
+                <b>{roughness.toFixed(2)}</b>
+                <input
+                  type="range"
+                  min="0"
+                  max="1"
+                  step="0.01"
+                  value={roughness}
+                  onChange={(e) => onChangeRoughness(parseFloat(e.target.value))}
+                />
+              </label>
+              <label className="hud-slider-row">
+                <span>noiseScale</span>
+                <b>{noiseScale.toFixed(2)}</b>
+                <input
+                  type="range"
+                  min="0.1"
+                  max="1.8"
+                  step="0.02"
+                  value={noiseScale}
+                  onChange={(e) => onChangeNoiseScale(parseFloat(e.target.value))}
+                />
+              </label>
+              <div className="hud-pop-toggles">
+                <button
+                  type="button"
+                  className={`hud-pill-btn ${!motionPaused ? 'is-primary' : ''}`}
+                  onClick={onToggleMotion}
+                >
+                  {motionPaused ? <Play size={11} /> : <Pause size={11} />}
+                  <span>{motionPaused ? 'Resume 3D FX' : 'Motion: 60fps On'}</span>
+                </button>
+                <a href={STUDIO_URL} className="hud-pill-btn">
+                  <span>Open Studio</span>
+                  <ArrowUpRight size={12} />
+                </a>
+              </div>
+            </div>
+
+            <div className="hud-pop-section">
+              <div className="hud-pop-subhead">
+                <span>DISPATCH / LIVE TELEMETRY</span>
+                <i className="pulse-dot" aria-hidden="true" />
+              </div>
+              <div className="hud-pop-feed">
+                {TELEMETRY_FEED.map((item) => (
+                  <div key={item.date} className="hud-pop-feed-item">
+                    <div>
+                      <span>{item.date}</span>
+                      <span>{item.tag}</span>
+                    </div>
+                    <p>{item.text}</p>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* Persistent Bottom Chrome */}
       <footer className="hud-bottom-bar">
         <div className="hud-bottom-toggles">
           <button
@@ -273,12 +362,16 @@ export default function HudOverlay({
 
           <button
             type="button"
-            className="hud-sound-status"
-            onClick={onToggleMotion}
-            aria-label={motionPaused ? 'Resume 3D and scroll motion' : 'Pause 3D and scroll motion'}
+            className={`hud-sound-status ${settingsOpen ? 'is-active' : ''}`}
+            onClick={() => {
+              onSoundTick?.(640);
+              setSettingsOpen((v) => !v);
+            }}
+            aria-expanded={settingsOpen}
+            aria-label="Toggle studio settings and telemetry drawer"
           >
-            {motionPaused ? <Play size={12} /> : <Pause size={12} />}
-            <span>{motionPaused ? 'motion: paused' : 'motion: fx on'}</span>
+            <Settings size={13} />
+            <span>settings</span>
           </button>
         </div>
 

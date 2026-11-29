@@ -10,6 +10,7 @@ import { analyzeAndSuggestVariants } from './pageAnalyzer.js';
 import { STREAMFLIX_HTML } from './streamflixTemplate.js';
 import { detectLlmProvider, generateAiVariantSuggestions } from './aiVariants.js';
 import {
+  checkFlagsmithConnectivity,
   fetchFlagsmithBayesianResults,
   getAdminSyncStatus,
   syncExperimentToFlagsmith,
@@ -130,16 +131,92 @@ export function createApp({ pageFetcher = fetchPublicPage, aiGenerator = generat
     res.json({ ok: true, service: 'firstrun-demo-api' });
   });
 
-  app.get('/api/status', (_req, res) => {
+  app.get('/api/status', async (_req, res) => {
     const llm = detectLlmProvider();
-    const admin = getAdminSyncStatus();
-    const envKey = (process.env.VITE_FLAGSMITH_ENV_KEY || '').trim();
+    const probe = await checkFlagsmithConnectivity();
     res.json({
       ok: true,
       llmProvider: llm.provider,
-      flagsmithAdminConfigured: admin.adminConfigured,
-      flagsmithSdkConfigured: Boolean(envKey) && !envKey.includes('your_client_side'),
+      flagsmithAdminConfigured: probe.adminConfigured,
+      flagsmithAdminReachable: probe.adminReachable,
+      flagsmithSdkConfigured: probe.sdkConfigured,
+      flagsmithSdkReachable: probe.sdkReachable,
+      flagsmithReachableError: probe.reachableError,
     });
+  });
+
+  app.use('/api/flagsmith-sdk', async (req, res) => {
+    try {
+      if (!/^\/(flags|identities|traits|analytics\/flags)(\/|$)/.test(req.path)) {
+        return res.status(403).json({ error: 'Only public Flagsmith SDK paths are allowed.' });
+      }
+      const upstreamBase = (
+        process.env.VITE_FLAGSMITH_API_URL || 'https://edge.api.flagsmith.com/api/v1/'
+      )
+        .trim()
+        .replace(/\/$/, '');
+      const targetUrl = `${upstreamBase}${req.url}`;
+      const headers = { Accept: 'application/json' };
+      const envKey = req.get('x-environment-key') || (process.env.VITE_FLAGSMITH_ENV_KEY || '').trim();
+      if (envKey) headers['X-Environment-Key'] = envKey;
+      const sdkUa = req.get('flagsmith-sdk-user-agent');
+      if (sdkUa) headers['Flagsmith-SDK-User-Agent'] = sdkUa;
+      if (req.method !== 'GET' && req.method !== 'HEAD') {
+        headers['Content-Type'] = 'application/json';
+      }
+
+      const upstream = await fetch(targetUrl, {
+        method: req.method,
+        signal: AbortSignal.timeout(8000),
+        headers,
+        body: req.method !== 'GET' && req.method !== 'HEAD' ? JSON.stringify(req.body || {}) : undefined,
+      });
+      const text = await upstream.text();
+      const ct = upstream.headers.get('content-type') || 'application/json';
+      res.setHeader('Content-Type', ct);
+      return res.status(upstream.status).send(text);
+    } catch (err) {
+      return res.status(502).json({
+        error: err?.message || 'Unable to reach Flagsmith SDK upstream.',
+      });
+    }
+  });
+
+  app.use('/api/flagsmith-events', async (req, res) => {
+    try {
+      if (req.method !== 'POST' || !/^\/v1\/events(\/|$)/.test(req.path)) {
+        return res.status(403).json({ error: 'Only POST /v1/events is allowed.' });
+      }
+      const upstreamBase = (
+        process.env.VITE_FLAGSMITH_EVENTS_API_URL || 'https://events.api.flagsmith.com/'
+      )
+        .trim()
+        .replace(/\/$/, '');
+      const targetUrl = `${upstreamBase}${req.url}`;
+      const headers = {
+        Accept: 'application/json',
+        'Content-Type': 'application/json',
+      };
+      const envKey = req.get('x-environment-key') || (process.env.VITE_FLAGSMITH_ENV_KEY || '').trim();
+      if (envKey) headers['X-Environment-Key'] = envKey;
+      const sdkUa = req.get('flagsmith-sdk-user-agent');
+      if (sdkUa) headers['Flagsmith-SDK-User-Agent'] = sdkUa;
+
+      const upstream = await fetch(targetUrl, {
+        method: 'POST',
+        signal: AbortSignal.timeout(8000),
+        headers,
+        body: JSON.stringify(req.body || {}),
+      });
+      const text = await upstream.text();
+      const ct = upstream.headers.get('content-type') || 'application/json';
+      res.setHeader('Content-Type', ct);
+      return res.status(upstream.status).send(text);
+    } catch (err) {
+      return res.status(502).json({
+        error: err?.message || 'Unable to reach Flagsmith Events upstream.',
+      });
+    }
   });
 
   app.get('/api/presets', (_req, res) => {
@@ -197,7 +274,17 @@ export function createApp({ pageFetcher = fetchPublicPage, aiGenerator = generat
         presetId,
       });
 
-      return res.status(201).json({ ok: true, experiment });
+      let flagsmithSyncError = null;
+      if (getAdminSyncStatus().adminConfigured && req.body?.autoSyncFlagsmith !== false) {
+        try {
+          const syncInfo = await syncExperimentToFlagsmith({ experiment });
+          experiment = updateExperimentFlagsmithSync(experiment.id, syncInfo);
+        } catch (syncErr) {
+          flagsmithSyncError = syncErr?.message || 'Flagsmith auto-sync failed.';
+        }
+      }
+
+      return res.status(201).json({ ok: true, experiment, flagsmithSyncError });
     } catch (err) {
       return res.status(400).json({
         ok: false,
@@ -474,11 +561,20 @@ export function createApp({ pageFetcher = fetchPublicPage, aiGenerator = generat
     const cinematicIndexPath = path.join(cinematicDistDir, 'index.html');
     const hasCinematicLanding = fs.existsSync(cinematicIndexPath);
 
-    const serveConfiguredIndex = (_req, res) => {
+    const serveConfiguredIndex = async (_req, res) => {
+      const envKey = (process.env.VITE_FLAGSMITH_ENV_KEY || '').trim();
+      const rawApi = (process.env.VITE_FLAGSMITH_API_URL || '').trim();
+      const rawEvents = (process.env.VITE_FLAGSMITH_EVENTS_API_URL || '').trim();
+      const probe = await checkFlagsmithConnectivity();
+      const hasValidKey = Boolean(envKey) && !envKey.includes('your_client_side');
+      const useSameOriginProxy = hasValidKey && (probe.sdkReachable || probe.adminReachable);
+
       const runtimeConfig = {
-        VITE_FLAGSMITH_ENV_KEY: (process.env.VITE_FLAGSMITH_ENV_KEY || '').trim(),
-        VITE_FLAGSMITH_API_URL: (process.env.VITE_FLAGSMITH_API_URL || '').trim(),
-        VITE_FLAGSMITH_EVENTS_API_URL: (process.env.VITE_FLAGSMITH_EVENTS_API_URL || '').trim(),
+        VITE_FLAGSMITH_ENV_KEY: envKey,
+        VITE_FLAGSMITH_API_URL: useSameOriginProxy ? '/api/flagsmith-sdk/' : rawApi,
+        VITE_FLAGSMITH_EVENTS_API_URL: useSameOriginProxy ? '/api/flagsmith-events/' : rawEvents,
+        FLAGSMITH_REACHABLE: Boolean(probe.sdkReachable || probe.adminReachable),
+        FLAGSMITH_ERROR: probe.reachableError || null,
       };
       const safeJson = JSON.stringify(runtimeConfig).replace(/</g, '\\u003c');
       const html = fs.readFileSync(indexPath, 'utf8').replace(

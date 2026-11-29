@@ -1,10 +1,25 @@
+function normalizeAdminApiBase(rawAdminUrl, rawSdkUrl) {
+  const explicitAdmin = String(rawAdminUrl || '').trim().replace(/\/$/, '');
+  if (explicitAdmin) return explicitAdmin;
+
+  const sdkUrl = String(rawSdkUrl || '').trim().replace(/\/$/, '');
+  if (!sdkUrl) return 'https://api.flagsmith.com/api/v1';
+
+  // Flagsmith Cloud uses edge.api.flagsmith.com for SDK flags, while Management API lives on api.flagsmith.com
+  if (/^https?:\/\/edge\.api\./i.test(sdkUrl)) {
+    return sdkUrl.replace(/^https?:\/\/edge\.api\./i, (m) => m.replace('edge.api.', 'api.'));
+  }
+  return sdkUrl;
+}
+
 function getFlagsmithAdminConfig(env = process.env) {
   const token = (env.FLAGSMITH_ADMIN_TOKEN || '').trim();
-  const apiBase = (
-    env.VITE_FLAGSMITH_API_URL || 'https://api.flagsmith.com/api/v1/'
+  const sdkApiBase = (
+    env.VITE_FLAGSMITH_API_URL || 'https://edge.api.flagsmith.com/api/v1/'
   )
     .trim()
     .replace(/\/$/, '');
+  const apiBase = normalizeAdminApiBase(env.FLAGSMITH_ADMIN_API_URL, env.VITE_FLAGSMITH_API_URL);
   const projectId = (env.FLAGSMITH_PROJECT_ID || '').trim();
   const envKey = (
     env.FLAGSMITH_ENV_API_KEY ||
@@ -15,6 +30,7 @@ function getFlagsmithAdminConfig(env = process.env) {
   return {
     token,
     apiBase,
+    sdkApiBase,
     projectId,
     envKey,
     isConfigured: Boolean(token) && Boolean(envKey) && !envKey.includes('your_client_side'),
@@ -132,18 +148,22 @@ async function ensureMultivariateFeature({
   );
   let feature = features.find((f) => f.name === featureName);
 
-  const mvOptions = [
+  const desiredOptions = [
     {
-      type: 'unicode',
-      string_value: JSON.stringify({ key: 'prefilled', label: variantPayloads.prefilled?.label || 'Variant B' }),
-      default_percentage_allocation: 33,
       key: 'variant_b',
+      string_value: JSON.stringify({
+        key: 'prefilled',
+        label: variantPayloads.prefilled?.label || 'Variant B',
+      }),
+      default_percentage_allocation: 33,
     },
     {
-      type: 'unicode',
-      string_value: JSON.stringify({ key: 'variant_c', label: variantPayloads.variant_c?.label || 'Variant C' }),
-      default_percentage_allocation: 33,
       key: 'variant_c',
+      string_value: JSON.stringify({
+        key: 'variant_c',
+        label: variantPayloads.variant_c?.label || 'Variant C',
+      }),
+      default_percentage_allocation: 33,
     },
   ];
 
@@ -156,12 +176,47 @@ async function ensureMultivariateFeature({
       body: {
         name: featureName,
         type: 'MULTIVARIATE',
-        description: 'Human-approved AI CRO variants synced from FirstRun Studio',
+        description: 'Auto-created AI CRO variants synced from FirstRun Studio',
         default_enabled: true,
         initial_value: 'control',
-        multivariate_options: mvOptions,
+        multivariate_options: desiredOptions.map((opt) => ({
+          type: 'unicode',
+          string_value: opt.string_value,
+          default_percentage_allocation: opt.default_percentage_allocation,
+        })),
       },
     });
+  }
+
+  // Flagsmith ignores `key` on nested feature creation because `NestedMultivariateFeatureOptionSerializer`
+  // marks `key` read-only. Patch each option via `/mv-options/:id/` so `$flag_exposure` receives real variant keys.
+  const currentFeature = await adminFetch({
+    apiBase,
+    token,
+    path: `/projects/${projectId}/features/${feature.id}/`,
+  });
+  const opts = Array.isArray(currentFeature.multivariate_options)
+    ? currentFeature.multivariate_options
+    : [];
+
+  for (let i = 0; i < opts.length && i < desiredOptions.length; i += 1) {
+    const opt = opts[i];
+    const desired = desiredOptions[i];
+    if (opt.key !== desired.key || opt.string_value !== desired.string_value) {
+      await adminFetch({
+        apiBase,
+        token,
+        path: `/projects/${projectId}/features/${feature.id}/mv-options/${opt.id}/`,
+        method: 'PATCH',
+        body: {
+          feature: feature.id,
+          type: 'unicode',
+          string_value: desired.string_value,
+          default_percentage_allocation: opt.default_percentage_allocation ?? desired.default_percentage_allocation,
+          key: desired.key,
+        },
+      }).catch(() => null);
+    }
   }
 
   return adminFetch({
@@ -299,6 +354,29 @@ export async function syncExperimentToFlagsmith({ experiment, env = process.env 
     percentage_allocation: allocPerOption,
   }));
 
+  const existingExps = asArray(
+    await adminFetch({
+      apiBase: cfg.apiBase,
+      token: cfg.token,
+      path: `/environments/${encodeURIComponent(cfg.envKey)}/experiments/`,
+    }).catch(() => []),
+  );
+  const runningExp = existingExps.find(
+    (e) => e.feature?.id === feature.id && e.status === 'running',
+  );
+  if (runningExp) {
+    return {
+      synced: true,
+      projectId,
+      featureId: feature.id,
+      flagKey: feature.name,
+      primaryMetricId: primaryMetric.id,
+      guardrailMetricId: guardrailMetric.id,
+      flagsmithExperimentId: runningExp.id,
+      status: runningExp.status || 'running',
+    };
+  }
+
   const createdExp = await adminFetch({
     apiBase: cfg.apiBase,
     token: cfg.token,
@@ -343,7 +421,7 @@ export async function syncExperimentToFlagsmith({ experiment, env = process.env 
 }
 
 /**
- * Fetches live Flagsmith Bayesian results (optionally triggering a refresh)
+ * Fetches live Flagsmith Bayesian results & exposures (optionally triggering a refresh)
  * and normalizes credible intervals, crossesZero checks, and guardrail metrics.
  */
 export async function fetchFlagsmithBayesianResults({
@@ -361,45 +439,170 @@ export async function fetchFlagsmithBayesianResults({
   if (!flagsmithExperimentId) {
     return {
       available: false,
-      reason: 'Approve variants & click "Approve & Sync to Flagsmith" first.',
+      reason: 'Experiment is syncing to Flagsmith or waiting for configuration.',
     };
   }
 
+  const encodedEnv = encodeURIComponent(cfg.envKey);
   let refreshWarning = null;
   if (refresh) {
     try {
-      await adminFetch({
-        apiBase: cfg.apiBase,
-        token: cfg.token,
-        path: `/environments/${encodeURIComponent(cfg.envKey)}/experiments/${flagsmithExperimentId}/results/refresh/`,
-        method: 'POST',
-      });
+      await Promise.all([
+        adminFetch({
+          apiBase: cfg.apiBase,
+          token: cfg.token,
+          path: `/environments/${encodedEnv}/experiments/${flagsmithExperimentId}/exposures/refresh/`,
+          method: 'POST',
+        }).catch(() => null),
+        adminFetch({
+          apiBase: cfg.apiBase,
+          token: cfg.token,
+          path: `/environments/${encodedEnv}/experiments/${flagsmithExperimentId}/results/refresh/`,
+          method: 'POST',
+        }),
+      ]);
     } catch (err) {
       refreshWarning = err?.message || 'Refresh skipped (5-minute cooldown active).';
     }
   }
 
-  const [experimentDetails, rawResults] = await Promise.all([
+  const [experimentDetails, rawResults, rawExposures, rawWarehouses] = await Promise.all([
     adminFetch({
       apiBase: cfg.apiBase,
       token: cfg.token,
-      path: `/environments/${encodeURIComponent(cfg.envKey)}/experiments/${flagsmithExperimentId}/`,
+      path: `/environments/${encodedEnv}/experiments/${flagsmithExperimentId}/`,
     }).catch(() => null),
     adminFetch({
       apiBase: cfg.apiBase,
       token: cfg.token,
-      path: `/environments/${encodeURIComponent(cfg.envKey)}/experiments/${flagsmithExperimentId}/results/`,
+      path: `/environments/${encodedEnv}/experiments/${flagsmithExperimentId}/results/`,
     }),
+    adminFetch({
+      apiBase: cfg.apiBase,
+      token: cfg.token,
+      path: `/environments/${encodedEnv}/experiments/${flagsmithExperimentId}/exposures/`,
+    }).catch(() => null),
+    adminFetch({
+      apiBase: cfg.apiBase,
+      token: cfg.token,
+      path: `/environments/${encodedEnv}/warehouse-connections/`,
+    }).catch(() => null),
   ]);
 
   const parsed = parseFlagsmithResultsPayload({ rawResults, experimentDetails });
 
+  // Aggregate live identity exposures by variant from timeseries points
+  const exposureCounts = {};
+  const points = rawExposures?.exposures?.payload?.timeseries?.points || [];
+  for (const pt of points) {
+    const newIds = pt?.new_identities || {};
+    for (const [k, v] of Object.entries(newIds)) {
+      const armName = k || '(unkeyed)';
+      exposureCounts[armName] = (exposureCounts[armName] || 0) + Number(v || 0);
+    }
+  }
+
+  const primaryWh = asArray(rawWarehouses)[0] || null;
+  let warehouseEvents = null;
+  if (primaryWh?.id) {
+    const evtRes = await adminFetch({
+      apiBase: cfg.apiBase,
+      token: cfg.token,
+      path: `/environments/${encodedEnv}/warehouse-connections/${primaryWh.id}/events/`,
+    }).catch(() => null);
+    if (Array.isArray(evtRes?.events)) warehouseEvents = evtRes.events;
+    else if (Array.isArray(evtRes)) warehouseEvents = evtRes;
+  }
+
+  const warehouseSummary = primaryWh
+    ? {
+        id: primaryWh.id,
+        name: primaryWh.name || 'Flagsmith Warehouse',
+        status: primaryWh.status || 'connected',
+        totalEventsReceived: Number(primaryWh.total_events_received || 0),
+        uniqueEventsCount: Number(primaryWh.unique_events_count || 0),
+        lastEventReceivedAt: primaryWh.last_event_received_at || null,
+        eventNames: warehouseEvents,
+      }
+    : null;
+
   return {
     available: true,
     refreshWarning,
+    experimentStatus: experimentDetails?.status || 'running',
+    experimentName: experimentDetails?.name || null,
+    featureName: experimentDetails?.feature?.name || null,
+    exposures: exposureCounts,
+    warehouseSummary,
     parsed,
     results: rawResults,
   };
+}
+
+let cachedProbe = { ts: 0, value: null };
+
+export async function checkFlagsmithConnectivity(env = process.env, { force = false } = {}) {
+  const cfg = getFlagsmithAdminConfig(env);
+  const envKey = (env.VITE_FLAGSMITH_ENV_KEY || '').trim();
+  const sdkConfigured = Boolean(envKey) && !envKey.includes('your_client_side');
+  const now = Date.now();
+  if (!force && cachedProbe.value && now - cachedProbe.ts < 5000) {
+    return cachedProbe.value;
+  }
+
+  let adminReachable = false;
+  let sdkReachable = false;
+  let reachableError = null;
+
+  if (cfg.isConfigured) {
+    try {
+      const r = await fetch(`${cfg.apiBase}/projects/`, {
+        method: 'GET',
+        signal: AbortSignal.timeout(5500),
+        headers: {
+          Authorization: `Api-Key ${cfg.token}`,
+          Accept: 'application/json',
+        },
+      });
+      adminReachable = r.ok;
+      if (!r.ok) {
+        reachableError = `Flagsmith Admin returned HTTP ${r.status}`;
+      }
+    } catch (err) {
+      reachableError = `Flagsmith unreachable at ${cfg.apiBase} (${err?.message || 'connection failed'})`;
+    }
+  }
+
+  if (sdkConfigured) {
+    try {
+      const r = await fetch(`${cfg.sdkApiBase}/flags/`, {
+        method: 'GET',
+        signal: AbortSignal.timeout(5500),
+        headers: {
+          'X-Environment-Key': envKey,
+          Accept: 'application/json',
+        },
+      });
+      sdkReachable = r.ok;
+    } catch (err) {
+      if (!reachableError) {
+        reachableError = `Flagsmith SDK unreachable at ${cfg.sdkApiBase} (${err?.message || 'connection failed'})`;
+      }
+    }
+  }
+
+  const value = {
+    adminConfigured: cfg.isConfigured,
+    adminReachable,
+    sdkConfigured,
+    sdkReachable,
+    reachableError,
+    apiBase: cfg.apiBase,
+  };
+  if (adminReachable || !cfg.isConfigured) {
+    cachedProbe = { ts: now, value };
+  }
+  return value;
 }
 
 export function getAdminSyncStatus(env = process.env) {

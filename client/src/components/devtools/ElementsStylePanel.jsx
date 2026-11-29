@@ -1,4 +1,4 @@
-const COLOR_SWATCHES = ['#e50914', '#0f766e', '#0369a1', '#7c3aed', '#d97706', '#111827'];
+const COLOR_SWATCHES = ['#c7f55d', '#e50914', '#0f766e', '#0369a1', '#7c3aed', '#111827'];
 const RADIUS_OPTIONS = [
   { label: 'Sharp', value: '0px' },
   { label: 'Rounded', value: '6px' },

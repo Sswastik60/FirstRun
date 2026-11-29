@@ -86,7 +86,7 @@ export function AiVariantsPanel({
 
         <button
           type="button"
-          className="btn btn-secondary"
+          className="wb-btn wb-btn-secondary full-width"
           disabled={isSyncing || !flagsmithAdminConfigured}
           onClick={onSyncFlagsmith}
         >

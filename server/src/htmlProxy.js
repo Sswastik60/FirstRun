@@ -83,8 +83,19 @@ function firstRunProxyRuntime(cfg) {
   var isApplying = false;
   var lastGoalTrackAt = 0;
 
+  function resolveLocalEndpoint(ep) {
+    if (!ep) return null;
+    if (/^https?:\/\//i.test(ep)) return ep;
+    var origin = window.location && window.location.origin ? window.location.origin : '';
+    if (origin && origin !== 'null') {
+      return origin + (ep.charAt(0) === '/' ? ep : '/' + ep);
+    }
+    return ep;
+  }
+
   function sendAttention(eventType, extra) {
-    if (!cfg.experimentId || !cfg.attentionEndpoint || currentPickMode) return;
+    var endpoint = resolveLocalEndpoint(cfg.attentionEndpoint);
+    if (!cfg.experimentId || !endpoint || currentPickMode) return;
     var body = JSON.stringify(
       Object.assign(
         {
@@ -98,11 +109,11 @@ function firstRunProxyRuntime(cfg) {
     try {
       if (navigator.sendBeacon) {
         navigator.sendBeacon(
-          cfg.attentionEndpoint,
+          endpoint,
           new Blob([body], { type: 'application/json' }),
         );
       } else {
-        fetch(cfg.attentionEndpoint, {
+        fetch(endpoint, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: body,
@@ -489,13 +500,14 @@ function firstRunProxyRuntime(cfg) {
         'right:16px',
         'z-index:2147483647',
         'padding:10px 14px',
-        'border-radius:6px',
-        'background:#065f46',
-        'color:#ffffff',
-        'font-family:system-ui,-apple-system,sans-serif',
-        'font-size:13px',
-        'font-weight:600',
-        'box-shadow:0 6px 20px rgba(0,0,0,0.25)',
+        'border-radius:8px',
+        'background:#050507',
+        'border:1px solid #c7f55d',
+        'color:#c7f55d',
+        'font-family:ui-monospace,SFMono-Regular,Menlo,monospace',
+        'font-size:12px',
+        'font-weight:700',
+        'box-shadow:0 8px 24px rgba(0,0,0,0.45)',
       ].join(';'),
     );
     document.body.appendChild(toast);
@@ -518,31 +530,31 @@ function firstRunProxyRuntime(cfg) {
       alreadyConverted: converted,
     };
 
-    if (!converted) {
+    if (window.parent && window.parent !== window) {
       converted = true;
-      if (window.parent && window.parent !== window) {
-        window.parent.postMessage(detail, '*');
-      } else if (cfg.trackEndpoint && cfg.experimentId && cfg.visitorId) {
-        var body = JSON.stringify({
-          experimentId: cfg.experimentId,
-          visitorId: cfg.visitorId,
-          variantKey: cfg.variantKey,
-          elapsedMs: elapsedMs,
-          label: label || '',
-        });
-        if (navigator.sendBeacon) {
-          navigator.sendBeacon(
-            cfg.trackEndpoint,
-            new Blob([body], { type: 'application/json' }),
-          );
-        } else {
-          fetch(cfg.trackEndpoint, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: body,
-            keepalive: true,
-          }).catch(function () {});
-        }
+      window.parent.postMessage(detail, '*');
+    } else if (!converted && cfg.trackEndpoint && cfg.experimentId && cfg.visitorId) {
+      converted = true;
+      var trackUrl = resolveLocalEndpoint(cfg.trackEndpoint);
+      var body = JSON.stringify({
+        experimentId: cfg.experimentId,
+        visitorId: cfg.visitorId,
+        variantKey: cfg.variantKey,
+        elapsedMs: elapsedMs,
+        label: label || '',
+      });
+      if (navigator.sendBeacon) {
+        navigator.sendBeacon(
+          trackUrl,
+          new Blob([body], { type: 'application/json' }),
+        );
+      } else {
+        fetch(trackUrl, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: body,
+          keepalive: true,
+        }).catch(function () {});
       }
     }
 
@@ -739,14 +751,29 @@ function firstRunProxyRuntime(cfg) {
       if (target.tagName === 'A' && target.getAttribute('href')) {
         var href = target.getAttribute('href');
         if (href && !href.startsWith('#') && !href.startsWith('javascript:')) {
-          recordGoalClick(label, selector);
+          lastGoalTrackAt = Date.now();
+          recordGoalClick(label || target.textContent || 'Link', selector);
           target.setAttribute('target', '_blank');
           target.setAttribute('rel', 'noopener noreferrer');
         } else {
           sendAttention('element_click', { label: label, selector: selector });
+          if (Date.now() - lastGoalTrackAt > 300) {
+            lastGoalTrackAt = Date.now();
+            recordGoalClick(label || 'Action', selector);
+          }
         }
       } else {
         sendAttention('element_click', { label: label, selector: selector });
+        if (
+          target.tagName === 'BUTTON' ||
+          target.getAttribute('role') === 'button' ||
+          target.tagName === 'INPUT'
+        ) {
+          if (Date.now() - lastGoalTrackAt > 300) {
+            lastGoalTrackAt = Date.now();
+            recordGoalClick(label || 'Button Click', selector);
+          }
+        }
       }
     },
     true,
@@ -781,6 +808,7 @@ function firstRunProxyRuntime(cfg) {
             '*',
           );
         } else if (cfg.trackEndpoint && cfg.experimentId && cfg.visitorId) {
+          var gUrl = resolveLocalEndpoint(cfg.trackEndpoint);
           var gBody = JSON.stringify({
             experimentId: cfg.experimentId,
             visitorId: cfg.visitorId,
@@ -790,7 +818,7 @@ function firstRunProxyRuntime(cfg) {
           });
           if (navigator.sendBeacon) {
             navigator.sendBeacon(
-              cfg.trackEndpoint,
+              gUrl,
               new Blob([gBody], { type: 'application/json' }),
             );
           }

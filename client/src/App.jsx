@@ -146,6 +146,34 @@ function LiveProxyWorkspace({ anonId, envConfig, sdkError, onResetVisitor }) {
     );
   }, []);
 
+  const refreshFlagsmithForCurrentVisitor = useCallback(
+    async (expectedFlagKey = null) => {
+      if (!envConfig.isConfigured) return;
+      const runIdentify = async () => {
+        try {
+          await flagsmith.identify(anonId);
+          if (!expectedFlagKey) return true;
+          const allFlags = flagsmith.getAllFlags?.() || {};
+          const f = allFlags[expectedFlagKey.toLowerCase()];
+          return Boolean(f?.enabled && f?.experiment?.inExperiment);
+        } catch (err) {
+          appendLog(`Flagsmith SDK refresh failed: ${err?.message || 'error'}`);
+          return true;
+        }
+      };
+
+      const ready = await runIdentify();
+      if (!ready && expectedFlagKey) {
+        // Flagsmith Cloud Edge replicates new flags asynchronously (~1-3s); poll cleanly in background
+        for (const delay of [900, 1500, 2200]) {
+          await new Promise((r) => setTimeout(r, delay));
+          if (await runIdentify()) break;
+        }
+      }
+    },
+    [envConfig.isConfigured, anonId, appendLog],
+  );
+
   const launchExperiment = useCallback(
     async (payload, presetId = null) => {
       setIsInspecting(true);
@@ -164,14 +192,24 @@ function LiveProxyWorkspace({ anonId, envConfig, sdkError, onResetVisitor }) {
         if (!res.ok || !data?.ok) {
           throw new Error(data?.message || `Failed to inspect URL (HTTP ${res.status})`);
         }
-        setExperiment(data.experiment);
-        setDraftVariants(data.experiment.variants);
+        const createdExp = data.experiment;
+        if (createdExp?.flagsmithSync?.synced) {
+          appendLog(
+            `Auto-created Flagsmith flag ${createdExp.flagsmithSync.flagKey} & started Experiment #${createdExp.flagsmithSync.flagsmithExperimentId}`,
+          );
+          // Show workbench immediately while syncing Edge flags without blocking the initial paint
+          void refreshFlagsmithForCurrentVisitor(createdExp.flagsmithSync.flagKey);
+        } else if (data.flagsmithSyncError) {
+          appendLog(`Flagsmith auto-sync warning: ${data.flagsmithSyncError}`);
+        }
+        setExperiment(createdExp);
+        setDraftVariants(createdExp.variants);
         setPreviewOverride(null);
         setDevToolsOpen(true);
         setRevision((r) => r + 1);
         setSignalTick((t) => t + 1);
         appendLog(
-          `Loaded ${data.experiment.targetUrl} (AI: ${data.experiment.generatedBy || 'heuristic'})`,
+          `Loaded ${createdExp.targetUrl} (AI: ${createdExp.generatedBy || 'heuristic'})`,
         );
       } catch (err) {
         setApiError(err?.message || 'Unable to inspect target site.');
@@ -179,7 +217,7 @@ function LiveProxyWorkspace({ anonId, envConfig, sdkError, onResetVisitor }) {
         setIsInspecting(false);
       }
     },
-    [apiBase, appendLog],
+    [apiBase, appendLog, refreshFlagsmithForCurrentVisitor],
   );
 
   useEffect(() => {
@@ -269,6 +307,7 @@ function LiveProxyWorkspace({ anonId, envConfig, sdkError, onResetVisitor }) {
         throw new Error(data?.message || 'Flagsmith sync failed.');
       }
       setExperiment(data.experiment);
+      await refreshFlagsmithForCurrentVisitor(data.syncInfo?.flagKey || data.experiment?.flagKey);
       setSignalTick((t) => t + 1);
       appendLog(
         `Synced to Flagsmith flag ${data.syncInfo?.flagKey} (Experiment #${data.syncInfo?.flagsmithExperimentId})`,
@@ -332,16 +371,35 @@ function LiveProxyWorkspace({ anonId, envConfig, sdkError, onResetVisitor }) {
       <header className="studio-page-nav">
         <a
           href="/"
-          aria-label="FirstRun home"
-          onClick={(e) => {
-            if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
-            e.preventDefault();
-            navigateTo('/');
-          }}
+          className="studio-brand-back"
+          aria-label="Back to FirstRun Landing Page"
         >
-          ← &nbsp; FirstRun
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <polygon points="12,3 22,20 2,20" stroke="#c7f55d" strokeWidth="1.8" fill="none" />
+            <polygon points="12,9 17.5,18 6.5,18" stroke="#eef2f7" strokeWidth="1.2" fill="none" />
+          </svg>
+          <span>← FIRSTRUN</span>
         </a>
-        <span>Experimentation studio</span>
+
+        <div className="studio-nav-center">
+          <span className="studio-nav-mode is-active">Experimentation Studio</span>
+          {experiment?.flagsmithSync?.synced && (
+            <span className="studio-nav-flag" title={`Flagsmith Feature: ${experiment.flagsmithSync.flagKey}`}>
+              {experiment.flagsmithSync.flagKey} · Exp #{experiment.flagsmithSync.flagsmithExperimentId}
+            </span>
+          )}
+        </div>
+
+        <HeaderBar
+          anonId={anonId}
+          variantLabel={variantState.variantLabel}
+          inExperiment={variantState.inExperiment}
+          isConfigured={envConfig.isConfigured}
+          isLocalUrlOnRemoteHost={envConfig.isLocalUrlOnRemoteHost || envConfig.serverUnreachable}
+          sdkError={sdkError}
+          isResetting={isResetting}
+          onResetVisitor={handleReset}
+        />
       </header>
       <main id="top" tabIndex={-1}>
         <section
@@ -355,28 +413,17 @@ function LiveProxyWorkspace({ anonId, envConfig, sdkError, onResetVisitor }) {
               <div className="section-head workbench-section-head">
                 <h2 id="workbench-heading">
                   Live experiment workbench.{' '}
-                  <span className="muted">Inspect any URL below or open a sandbox target.</span>
+                  <span className="muted">Enter any URL to auto-create Flagsmith flags, launch A/B/C variants, and stream real events.</span>
                 </h2>
               </div>
-
-              <HeaderBar
-                anonId={anonId}
-                variantLabel={variantState.variantLabel}
-                inExperiment={variantState.inExperiment}
-                isConfigured={envConfig.isConfigured}
-                isLocalUrlOnRemoteHost={envConfig.isLocalUrlOnRemoteHost}
-                sdkError={sdkError}
-                isResetting={isResetting}
-                onResetVisitor={handleReset}
-              />
             </div>
 
-            {!envConfig.isConfigured && !envConfig.isLocalUrlOnRemoteHost && (
+            {!envConfig.isConfigured && (
               <div className="banner" role="alert">
                 <span>
-                  <strong>Flagsmith key not configured:</strong> Set{' '}
-                  <code>VITE_FLAGSMITH_ENV_KEY</code> for live Flagsmith A/B/C bucketing and event
-                  tracking. Preview &amp; AI variant mode works immediately.
+                  <strong>Flagsmith Offline:</strong>{' '}
+                  {envConfig.serverError ||
+                    'Set reachable VITE_FLAGSMITH_ENV_KEY, VITE_FLAGSMITH_API_URL, and FLAGSMITH_ADMIN_TOKEN so Flagsmith creates live experiments and logs events.'}
                 </span>
               </div>
             )}

@@ -84,6 +84,35 @@ export function LiveProxyViewport({
     setCopiedLiveUrl(false);
   }, [anonId, experiment.id, previewOverride]);
 
+  const flushedExposureRef = useRef('');
+  useEffect(() => {
+    if (!isConfigured || !flagsmith?.eventsEnabled || !inExperiment || previewOverride) return;
+    const key = `${anonId}:${activeFlagKey}:${flagsmithVariantKey}:${experimentFlag?.experiment?.id}`;
+    if (flushedExposureRef.current === key) return;
+    flushedExposureRef.current = key;
+    onConsoleLog?.(
+      `Flagsmith exposure queued ($flag_exposure → ${activeFlagKey}=${flagsmithVariantKey}, Exp #${experimentFlag?.experiment?.id})`,
+    );
+    flagsmith
+      .flushEvents()
+      .then(() => {
+        onConsoleLog?.(`Flagsmith $flag_exposure registered for ${shortId(anonId)}`);
+        onConversionTracked?.();
+      })
+      .catch(() => {});
+  }, [
+    isConfigured,
+    flagsmith,
+    inExperiment,
+    previewOverride,
+    anonId,
+    activeFlagKey,
+    flagsmithVariantKey,
+    experimentFlag?.experiment?.id,
+    onConsoleLog,
+    onConversionTracked,
+  ]);
+
   const syncFrameVariant = (frameEl, variantKey, allowPick) => {
     const win = frameEl?.contentWindow;
     if (!win) return;
@@ -343,7 +372,19 @@ export function LiveProxyViewport({
           role="status"
           aria-live="polite"
         >
-          {conversionNotice.text}
+          <span>{conversionNotice.text}</span>
+          {conversionNotice.mode === 'preview' && (
+            <button
+              type="button"
+              className="wb-btn wb-btn-sm wb-btn-primary"
+              onClick={() => {
+                if (viewMode === 'compare') onToggleViewMode();
+                onClearPreviewOverride?.();
+              }}
+            >
+              Switch to Flagsmith Live
+            </button>
+          )}
         </div>
       )}
 
