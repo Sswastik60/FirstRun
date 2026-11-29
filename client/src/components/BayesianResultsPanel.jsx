@@ -40,7 +40,7 @@ function CredibleIntervalChart({ variants }) {
                 textAnchor="middle"
                 fill="#9aa4b2"
                 fontSize="10"
-                fontFamily="JetBrains Mono, monospace"
+                fontFamily="SF Pro Display, SF Pro Text, -apple-system, BlinkMacSystemFont, sans-serif"
               >
                 {tick > 0 ? `+${tick}%` : `${tick}%`}
               </text>
@@ -64,7 +64,7 @@ function CredibleIntervalChart({ variants }) {
                 y={y + 4}
                 fill="#eef2f7"
                 fontSize="11"
-                fontFamily="JetBrains Mono, monospace"
+                fontFamily="SF Pro Display, SF Pro Text, -apple-system, BlinkMacSystemFont, sans-serif"
               >
                 {t.variant.slice(0, 11)}
               </text>

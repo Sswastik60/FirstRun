@@ -8,7 +8,7 @@ export const STREAMFLIX_HTML = `<!doctype html>
     * { box-sizing: border-box; }
     body {
       margin: 0;
-      font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+      font-family: 'SF Pro Display', 'SF Pro Text', -apple-system, BlinkMacSystemFont, sans-serif;
       background: #0b0b0f;
       color: #ffffff;
     }

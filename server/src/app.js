@@ -423,7 +423,7 @@ export function createApp({ pageFetcher = fetchPublicPage, aiGenerator = generat
       });
     } catch (err) {
       return res.status(400).send(
-        `<html><body style="font-family:system-ui;padding:24px;"><h2>Proxy Load Error</h2><p>${String(err?.message || 'Unable to load site.')}</p></body></html>`,
+        `<html><body style="font-family:'SF Pro Display','SF Pro Text',-apple-system,BlinkMacSystemFont,sans-serif;padding:24px;"><h2>Proxy Load Error</h2><p>${String(err?.message || 'Unable to load site.')}</p></body></html>`,
       );
     }
   });

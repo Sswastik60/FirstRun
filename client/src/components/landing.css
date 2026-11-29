@@ -40,7 +40,7 @@
   align-items: center;
   color: #ffffff;
   text-decoration: none;
-  font-family: var(--font-display, Archivo, sans-serif);
+  font-family: var(--font-display, 'SF Pro Display', 'SF Pro Text', -apple-system, BlinkMacSystemFont, sans-serif);
   font-size: 24px;
   font-weight: 800;
   letter-spacing: -0.04em;
@@ -220,7 +220,7 @@
 
 /* Signature Metallic Gradient Display Headings */
 .lp-hero-heading {
-  font-family: var(--font-display, Archivo, sans-serif);
+  font-family: var(--font-display, 'SF Pro Display', 'SF Pro Text', -apple-system, BlinkMacSystemFont, sans-serif);
   font-weight: 800;
   text-transform: uppercase;
   letter-spacing: -0.04em;
@@ -466,7 +466,7 @@
   background: rgba(199, 245, 93, 0.14);
   border: 1px solid rgba(199, 245, 93, 0.34);
   color: #c7f55d;
-  font-family: var(--font-mono, monospace);
+  font-family: var(--font-mono, 'SF Pro Display', 'SF Pro Text', -apple-system, BlinkMacSystemFont, sans-serif);
   font-size: 10px;
   letter-spacing: 0.12em;
   text-transform: uppercase;
@@ -495,7 +495,7 @@
 }
 
 .lp-marquee-card-top b {
-  font-family: var(--font-display, Archivo, sans-serif);
+  font-family: var(--font-display, 'SF Pro Display', 'SF Pro Text', -apple-system, BlinkMacSystemFont, sans-serif);
   font-size: clamp(1.35rem, 2.2vw, 1.85rem);
   font-weight: 700;
   color: #ffffff;
@@ -644,7 +644,7 @@
 }
 
 .lp-capabilities-heading {
-  font-family: var(--font-display, Archivo, sans-serif);
+  font-family: var(--font-display, 'SF Pro Display', 'SF Pro Text', -apple-system, BlinkMacSystemFont, sans-serif);
   font-weight: 800;
   text-transform: uppercase;
   text-align: center;
@@ -674,7 +674,7 @@
 }
 
 .lp-cap-num {
-  font-family: var(--font-display, Archivo, sans-serif);
+  font-family: var(--font-display, 'SF Pro Display', 'SF Pro Text', -apple-system, BlinkMacSystemFont, sans-serif);
   font-size: clamp(2.75rem, 7.5vw, 6.5rem);
   font-weight: 800;
   line-height: 0.85;
@@ -684,7 +684,7 @@
 
 .lp-cap-body h3 {
   margin: 0 0 10px;
-  font-family: var(--font-display, Archivo, sans-serif);
+  font-family: var(--font-display, 'SF Pro Display', 'SF Pro Text', -apple-system, BlinkMacSystemFont, sans-serif);
   font-size: clamp(1.1rem, 2.2vw, 1.9rem);
   font-weight: 700;
   text-transform: uppercase;
@@ -751,7 +751,7 @@
 }
 
 .lp-project-num {
-  font-family: var(--font-display, Archivo, sans-serif);
+  font-family: var(--font-display, 'SF Pro Display', 'SF Pro Text', -apple-system, BlinkMacSystemFont, sans-serif);
   font-size: clamp(2.4rem, 5.2vw, 4.5rem);
   font-weight: 800;
   line-height: 0.85;
@@ -761,7 +761,7 @@
 
 .lp-project-tag {
   display: inline-block;
-  font-family: var(--font-mono, monospace);
+  font-family: var(--font-mono, 'SF Pro Display', 'SF Pro Text', -apple-system, BlinkMacSystemFont, sans-serif);
   font-size: 11px;
   letter-spacing: 0.14em;
   text-transform: uppercase;
@@ -771,7 +771,7 @@
 
 .lp-project-meta h3 {
   margin: 0;
-  font-family: var(--font-display, Archivo, sans-serif);
+  font-family: var(--font-display, 'SF Pro Display', 'SF Pro Text', -apple-system, BlinkMacSystemFont, sans-serif);
   font-size: clamp(1.35rem, 2.6vw, 2.2rem);
   font-weight: 700;
   letter-spacing: -0.025em;
@@ -838,7 +838,7 @@
 }
 
 .lp-spec-head span {
-  font-family: var(--font-mono, monospace);
+  font-family: var(--font-mono, 'SF Pro Display', 'SF Pro Text', -apple-system, BlinkMacSystemFont, sans-serif);
   font-size: 11px;
   letter-spacing: 0.1em;
   color: #8f9ba4;
@@ -846,7 +846,7 @@
 }
 
 .lp-spec-head strong {
-  font-family: var(--font-display, Archivo, sans-serif);
+  font-family: var(--font-display, 'SF Pro Display', 'SF Pro Text', -apple-system, BlinkMacSystemFont, sans-serif);
   font-size: 1.15rem;
   color: #c7f55d;
 }
@@ -909,7 +909,7 @@
 
 .lp-footer-top h2 {
   margin: 0 0 28px;
-  font-family: var(--font-display, Archivo, sans-serif);
+  font-family: var(--font-display, 'SF Pro Display', 'SF Pro Text', -apple-system, BlinkMacSystemFont, sans-serif);
   font-size: clamp(2.4rem, 6vw, 4.8rem);
   font-weight: 800;
   line-height: 0.92;
@@ -945,7 +945,7 @@
 }
 
 .lp-footer-brand {
-  font-family: var(--font-display, Archivo, sans-serif);
+  font-family: var(--font-display, 'SF Pro Display', 'SF Pro Text', -apple-system, BlinkMacSystemFont, sans-serif);
   font-size: 20px;
   font-weight: 800;
   letter-spacing: -0.04em;

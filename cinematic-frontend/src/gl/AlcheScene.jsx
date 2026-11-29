@@ -1,7 +1,12 @@
 import { useEffect, useRef } from 'react';
 import * as THREE from 'three';
 import { WORKFLOW_MODULES } from '../data/studioData.js';
-import { createBackdropWordTexture, createWorkflowPanelTexture } from './cardTextures.js';
+import {
+  createBackdropWordTexture,
+  createWorkflowPanelTexture,
+  redrawBackdropWordTexture,
+  redrawWorkflowPanelTexture,
+} from './cardTextures.js';
 
 const BG_VERTEX = `
   varying vec2 vUv;
@@ -324,6 +329,21 @@ export default function AlcheScene({
       arcGroup.add(mesh);
       return mesh;
     });
+
+    if (typeof document !== 'undefined' && document.fonts) {
+      Promise.allSettled([
+        document.fonts.load('700 320px "SF Pro Display"'),
+        document.fonts.load('600 22px "SF Pro Display"'),
+        document.fonts.ready,
+      ]).then(() => {
+        if (disposed) return;
+        redrawBackdropWordTexture(wordTextures.FIRSTRUN, 'FIRSTRUN', false);
+        redrawBackdropWordTexture(wordTextures.WORKFLOW, 'WORKFLOW', false);
+        redrawBackdropWordTexture(wordTextures.VISION, 'VISION', true);
+        redrawBackdropWordTexture(wordTextures.SANDBOX, 'SANDBOX', false);
+        WORKFLOW_MODULES.forEach((m, idx) => redrawWorkflowPanelTexture(panelTextures[idx], m));
+      });
+    }
 
     // 2. Foreground screen scene (blits background RT + renders refracting chromatic Delta Prism)
     const fgScene = new THREE.Scene();

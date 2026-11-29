@@ -1,25 +1,49 @@
 @font-face {
-  font-family: 'Archivo';
+  font-family: 'SF Pro Display';
   font-style: normal;
-  font-weight: 400 800;
+  font-weight: 400;
   font-display: swap;
-  src: url('/fonts/archivo-latin.woff2') format('woff2');
+  src: local('SF Pro Display Regular'), local('SFProDisplay-Regular'), url('/fonts/sf-pro-display-regular.woff2') format('woff2');
 }
 
 @font-face {
-  font-family: 'Schibsted';
+  font-family: 'SF Pro Display';
   font-style: normal;
-  font-weight: 400 700;
+  font-weight: 500;
   font-display: swap;
-  src: url('/fonts/schibsted-grotesk-latin.woff2') format('woff2');
+  src: local('SF Pro Display Medium'), local('SFProDisplay-Medium'), url('/fonts/sf-pro-display-medium.woff2') format('woff2');
 }
 
 @font-face {
-  font-family: 'JetBrains Mono';
+  font-family: 'SF Pro Display';
   font-style: normal;
-  font-weight: 400 700;
+  font-weight: 600;
   font-display: swap;
-  src: url('/fonts/jetbrains-mono-latin.woff2') format('woff2');
+  src: local('SF Pro Display Semibold'), local('SFProDisplay-Semibold'), url('/fonts/sf-pro-display-semibold.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'SF Pro Display';
+  font-style: normal;
+  font-weight: 700 900;
+  font-display: swap;
+  src: local('SF Pro Display Bold'), local('SFProDisplay-Bold'), url('/fonts/sf-pro-display-bold.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'SF Pro Text';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: local('SF Pro Text Regular'), local('SFProText-Regular'), url('/fonts/sf-pro-text-regular.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'SF Pro Text';
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: local('SF Pro Text Semibold'), local('SFProText-Semibold'), url('/fonts/sf-pro-text-semibold.woff2') format('woff2');
 }
 
 :root {
@@ -28,9 +52,9 @@
   --obsidian: #050507;
   --accent: #c7f55d;
   --border: rgba(255, 255, 255, 0.14);
-  --font-display: 'Archivo', system-ui, sans-serif;
-  --font-sans: 'Schibsted', system-ui, sans-serif;
-  --font-mono: 'JetBrains Mono', ui-monospace, monospace;
+  --font-display: 'SF Pro Display', 'SF Pro Text', -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-sans: 'SF Pro Display', 'SF Pro Text', -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-mono: 'SF Pro Display', 'SF Pro Text', -apple-system, BlinkMacSystemFont, sans-serif;
 }
 
 *,

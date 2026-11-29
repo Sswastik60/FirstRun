@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 
+const SF_FONT = '"SF Pro Display", "SF Pro Text", -apple-system, BlinkMacSystemFont, sans-serif';
+
 function roundRect(ctx, x, y, w, h, r) {
   ctx.beginPath();
   ctx.moveTo(x + r, y);
@@ -10,15 +12,11 @@ function roundRect(ctx, x, y, w, h, r) {
   ctx.closePath();
 }
 
-/**
- * Generates crisp high-DPI procedural CanvasTextures representing each FirstRun Studio module
- * so curved 3D showcase panels stay crisp without external network dependencies.
- */
-export function createWorkflowPanelTexture(mod) {
-  const canvas = document.createElement('canvas');
+function drawWorkflowPanelCanvas(canvas, mod) {
   canvas.width = 1280;
   canvas.height = 760;
   const ctx = canvas.getContext('2d');
+  ctx.clearRect(0, 0, 1280, 760);
 
   // Deep obsidian backing
   const bg = ctx.createLinearGradient(0, 0, 1280, 760);
@@ -113,7 +111,7 @@ export function createWorkflowPanelTexture(mod) {
     ctx.fillStyle = 'rgba(255, 255, 255, 0.06)';
     ctx.fill();
     ctx.fillStyle = c1;
-    ctx.font = '600 20px monospace';
+    ctx.font = `600 20px ${SF_FONT}`;
     ctx.fillText('GET https://target-site.com  →  STRIP CSP / XFO', 618, 242);
 
     for (let i = 0; i < 3; i++) {
@@ -123,7 +121,7 @@ export function createWorkflowPanelTexture(mod) {
       ctx.strokeStyle = i === 1 ? c1 : 'rgba(255, 255, 255, 0.1)';
       ctx.stroke();
       ctx.fillStyle = '#e8edf5';
-      ctx.font = '600 22px sans-serif';
+      ctx.font = `600 22px ${SF_FONT}`;
       ctx.fillText(['<base> Asset Rewrite', 'SSRF IP Guard Verified', 'Inject Bridge & Picker'][i], 624, 338 + i * 96);
     }
   } else if (mod.id === 'variants') {
@@ -137,7 +135,7 @@ export function createWorkflowPanelTexture(mod) {
       ctx.strokeStyle = idx === 1 ? c1 : 'rgba(255, 255, 255, 0.12)';
       ctx.stroke();
       ctx.fillStyle = idx === 1 ? c1 : '#9ca7b8';
-      ctx.font = '700 18px monospace';
+      ctx.font = `700 18px ${SF_FONT}`;
       ctx.fillText(n, bx + 20, 248);
 
       roundRect(ctx, bx + 20, 540 - heights[idx] * 0.65, 134, heights[idx] * 0.65, 6);
@@ -154,14 +152,14 @@ export function createWorkflowPanelTexture(mod) {
     ctx.stroke();
     ctx.setLineDash([]);
     ctx.fillStyle = '#ffffff';
-    ctx.font = '700 26px sans-serif';
+    ctx.font = `700 26px ${SF_FONT}`;
     ctx.fillText('h1.hero-title', 642, 324);
 
     roundRect(ctx, 956, 212, 200, 360, 10);
     ctx.fillStyle = 'rgba(255, 255, 255, 0.06)';
     ctx.fill();
     ctx.fillStyle = c1;
-    ctx.font = '600 18px monospace';
+    ctx.font = `600 18px ${SF_FONT}`;
     ctx.fillText('F12 STYLES', 976, 252);
     ctx.fillStyle = '#cbd4e2';
     ctx.fillText('scale: 1.12', 976, 304);
@@ -178,10 +176,10 @@ export function createWorkflowPanelTexture(mod) {
     ctx.arc(875, 395, 105, -0.6, Math.PI * 1.15);
     ctx.stroke();
     ctx.fillStyle = '#ffffff';
-    ctx.font = '700 32px monospace';
+    ctx.font = `700 32px ${SF_FONT}`;
     ctx.fillText('50 / 50', 810, 395);
     ctx.fillStyle = c2;
-    ctx.font = '600 18px monospace';
+    ctx.font = `600 18px ${SF_FONT}`;
     ctx.fillText('FLAGSMITH IDENTITY SYNC', 748, 434);
   } else {
     // Bayesian curve
@@ -198,21 +196,21 @@ export function createWorkflowPanelTexture(mod) {
     ctx.fill();
 
     ctx.fillStyle = '#ffffff';
-    ctx.font = '700 44px sans-serif';
+    ctx.font = `700 44px ${SF_FONT}`;
     ctx.fillText('+21.4% LIFT', 748, 435);
     ctx.fillStyle = c1;
-    ctx.font = '600 20px monospace';
+    ctx.font = `600 20px ${SF_FONT}`;
     ctx.fillText('95% CREDIBLE INTERVAL', 748, 472);
   }
   ctx.restore();
 
   // Left typographic overlay (just like Alche curved showcase panels)
   ctx.fillStyle = c1;
-  ctx.font = '600 20px monospace';
+  ctx.font = `600 20px ${SF_FONT}`;
   ctx.fillText(`${mod.date}   ·   ${mod.kicker}`, 68, 455);
 
   ctx.fillStyle = '#ffffff';
-  ctx.font = '700 46px sans-serif';
+  ctx.font = `700 46px ${SF_FONT}`;
   const words = mod.title.split(' ');
   const line1 = words.slice(0, Math.ceil(words.length / 2)).join(' ');
   const line2 = words.slice(Math.ceil(words.length / 2)).join(' ');
@@ -221,7 +219,7 @@ export function createWorkflowPanelTexture(mod) {
 
   // Pills along bottom left
   let px = 68;
-  ctx.font = '600 18px monospace';
+  ctx.font = `600 18px ${SF_FONT}`;
   mod.tags.forEach((tag) => {
     const tw = ctx.measureText(tag).width + 32;
     roundRect(ctx, px, 622, tw, 40, 20);
@@ -233,7 +231,15 @@ export function createWorkflowPanelTexture(mod) {
     ctx.fillText(tag, px + 16, 648);
     px += tw + 12;
   });
+}
 
+/**
+ * Generates crisp high-DPI procedural CanvasTextures representing each FirstRun Studio module
+ * so curved 3D showcase panels stay crisp without external network dependencies.
+ */
+export function createWorkflowPanelTexture(mod) {
+  const canvas = document.createElement('canvas');
+  drawWorkflowPanelCanvas(canvas, mod);
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = 4;
@@ -241,11 +247,13 @@ export function createWorkflowPanelTexture(mod) {
   return tex;
 }
 
-/**
- * Generates high-contrast display backdrop texture for the word refracted behind the 3D glass prism.
- */
-export function createBackdropWordTexture(label, isLight = false) {
-  const canvas = document.createElement('canvas');
+export function redrawWorkflowPanelTexture(tex, mod) {
+  if (!tex?.image) return;
+  drawWorkflowPanelCanvas(tex.image, mod);
+  tex.needsUpdate = true;
+}
+
+function drawBackdropWordCanvas(canvas, label, isLight = false) {
   canvas.width = 2048;
   canvas.height = 512;
   const ctx = canvas.getContext('2d');
@@ -253,7 +261,7 @@ export function createBackdropWordTexture(label, isLight = false) {
 
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.font = '800 320px Archivo, system-ui, sans-serif';
+  ctx.font = `700 320px ${SF_FONT}`;
 
   if (isLight) {
     ctx.fillStyle = 'rgba(11, 13, 18, 0.9)';
@@ -264,9 +272,22 @@ export function createBackdropWordTexture(label, isLight = false) {
     ctx.fillStyle = grad;
   }
   ctx.fillText(label, 1024, 266);
+}
 
+/**
+ * Generates high-contrast display backdrop texture for the word refracted behind the 3D glass prism.
+ */
+export function createBackdropWordTexture(label, isLight = false) {
+  const canvas = document.createElement('canvas');
+  drawBackdropWordCanvas(canvas, label, isLight);
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.needsUpdate = true;
   return tex;
+}
+
+export function redrawBackdropWordTexture(tex, label, isLight = false) {
+  if (!tex?.image) return;
+  drawBackdropWordCanvas(tex.image, label, isLight);
+  tex.needsUpdate = true;
 }
