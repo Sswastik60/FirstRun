@@ -46,6 +46,8 @@ export const STREAMFLIX_HTML = `<!doctype html>
       font-weight: 600;
       text-decoration: none;
       font-size: 14px;
+      white-space: nowrap;
+      flex-shrink: 0;
     }
     .hero-center {
       max-width: 680px;

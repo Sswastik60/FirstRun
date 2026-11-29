@@ -1,6 +1,16 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import vm from 'node:vm';
+
+const testDataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'firstrun-proxy-test-'));
+process.env.FIRSTRUN_DATA_DIR = testDataDir;
+test.after(() => {
+  fs.rmSync(testDataDir, { recursive: true, force: true });
+});
+
 import { isPrivateIp, normalizeTargetUrl, assertSafePublicUrl } from '../src/ssrfGuard.js';
 import { analyzeAndSuggestVariants } from '../src/pageAnalyzer.js';
 import { rewriteProxiedHtml } from '../src/htmlProxy.js';
@@ -97,6 +107,20 @@ test('parseFlagsmithResultsPayload computes CI, crossesZero, and guardrail metri
   assert.equal(parsed.metrics[0].variants[1].crossesZero, false);
   assert.equal(parsed.metrics[1].role, 'guardrail');
   assert.equal(parsed.metrics[1].variants[1].crossesZero, true);
+});
+
+test('missing Flagsmith inference stays pending and only control is baseline', () => {
+  const parsed = parseFlagsmithResultsPayload({
+    rawResults: { results: { payload: { metrics: [{ metric_id: 1, variants: {
+      control: { n: 37, sum: 10 }, variant_b: { n: 34, sum: 14 },
+    }, inference: { variant_b: null } }] } } },
+    experimentDetails: { metrics: [{ metric: 1, metric_name: 'conversion', aggregation: 'occurrence' }] },
+  });
+  const [control, variant] = parsed.metrics[0].variants;
+  assert.equal(control.isBaseline, true);
+  assert.equal(variant.isBaseline, false);
+  assert.equal(variant.ciLowPct, null);
+  assert.equal(variant.chanceToWinPct, null);
 });
 
 test('aiVariants falls back gracefully to heuristic mode without LLM key', async () => {
@@ -244,6 +268,64 @@ test('experiment snapshot, StreamFlix preset, attention tracking, and proxy rout
     assert.equal(blockedAdminRes.status, 403);
     const blockedEventsGet = await fetch(`${baseUrl}/api/flagsmith-events/v1/events`);
     assert.equal(blockedEventsGet.status, 403);
+
+    // 5. Observed CTR stays bounded <= 100% when one page view clicks multiple times or fires element_click
+    await fetch(`${baseUrl}/api/experiment/attention`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        experimentId: expId,
+        variantKey: 'variant_c',
+        eventType: 'page_view',
+        viewId: 'view_single_1',
+      }),
+    });
+    for (let i = 0; i < 4; i += 1) {
+      await fetch(`${baseUrl}/api/experiment/attention`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          experimentId: expId,
+          variantKey: 'variant_c',
+          eventType: 'cta_click',
+          selector: '#hero-cta',
+          label: 'Claim Trial',
+          elapsedMs: 1200 + i * 200,
+          viewId: 'view_single_1',
+        }),
+      });
+    }
+    await fetch(`${baseUrl}/api/experiment/attention`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        experimentId: expId,
+        variantKey: 'variant_c',
+        eventType: 'element_click',
+        selector: 'a[href="#signin"]',
+        label: 'Sign In',
+        viewId: 'view_single_1',
+      }),
+    });
+
+    const ctrCheckRes = await fetch(`${baseUrl}/api/experiments/${expId}/bayesian`);
+    const ctrCheckJson = await ctrCheckRes.json();
+    const vcStats = ctrCheckJson.attention.variants.variant_c;
+    assert.equal(vcStats.views, 1);
+    assert.equal(vcStats.conversions, 1);
+    assert.equal(vcStats.ctrPct, 100);
+
+    // 6. Seeded StreamFlix demo (exp_0c4fbf46) is always resolvable with Flagsmith Exp #2969 & CTR <= 100%
+    const seedRes = await fetch(`${baseUrl}/api/experiments/exp_0c4fbf46`);
+    assert.equal(seedRes.status, 200);
+    const seedJson = await seedRes.json();
+    assert.equal(seedJson.experiment.flagsmithSync?.flagsmithExperimentId, 2969);
+    const seedBayRes = await fetch(`${baseUrl}/api/experiments/exp_0c4fbf46/bayesian`);
+    const seedBayJson = await seedBayRes.json();
+    for (const vStat of Object.values(seedBayJson.attention.variants)) {
+      assert.ok(vStat.ctrPct <= 100);
+      assert.ok(vStat.conversions <= vStat.views);
+    }
   } finally {
     await new Promise((resolve, reject) => server.close((err) => (err ? reject(err) : resolve())));
   }

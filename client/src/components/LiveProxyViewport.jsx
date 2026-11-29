@@ -6,6 +6,7 @@ import {
   mapFlagToVariantKey,
 } from '../lib/flagsmithConfig.js';
 import { hasRecordedConversion, markConversionRecorded, shortId } from '../lib/identity.js';
+import { formatVariantLabel } from '../lib/variantLabels.js';
 import {
   IconActivity,
   IconBolt,
@@ -20,7 +21,7 @@ import {
 } from './Icons.jsx';
 
 const COMPARE_OPTIONS = [
-  { key: 'control', label: 'Control A (Original)' },
+  { key: 'control', label: 'Variant A (Control)' },
   { key: 'prefilled', label: 'Variant B' },
   { key: 'variant_c', label: 'Variant C' },
 ];
@@ -91,7 +92,7 @@ export function LiveProxyViewport({
     if (flushedExposureRef.current === key) return;
     flushedExposureRef.current = key;
     onConsoleLog?.(
-      `Flagsmith exposure queued ($flag_exposure → ${activeFlagKey}=${flagsmithVariantKey}, Exp #${experimentFlag?.experiment?.id})`,
+      `Flagsmith exposure queued ($flag_exposure → ${activeFlagKey}: ${formatVariantLabel(flagsmithVariantKey)}, Exp #${experimentFlag?.experiment?.id})`,
     );
     flagsmith
       .flushEvents()
@@ -161,7 +162,7 @@ export function LiveProxyViewport({
       }
 
       if (data.type === 'FIRSTRUN_GUARDRAIL_SCROLL') {
-        onConsoleLog?.(`Guardrail scroll_depth: ${data.scrollPct}% (${data.variantKey})`);
+        onConsoleLog?.(`Guardrail scroll_depth: ${data.scrollPct}% (${formatVariantLabel(data.variantKey)})`);
         if (
           viewMode === 'single' &&
           !previewOverride &&
@@ -180,13 +181,13 @@ export function LiveProxyViewport({
       if (data.type !== 'FIRSTRUN_GOAL_CLICK') return;
 
       onConsoleLog?.(
-        `Goal click "${data.label || 'CTA'}" on ${data.variantKey} (${(data.elapsedMs / 1000).toFixed(1)}s)`,
+        `Goal click "${data.label || 'CTA'}" on ${formatVariantLabel(data.variantKey)} (${(data.elapsedMs / 1000).toFixed(1)}s)`,
       );
 
       if (viewMode === 'compare' || previewOverride) {
         setConversionNotice({
           mode: 'preview',
-          text: `Click captured on "${data.label || 'CTA'}" (${data.variantKey}). Switch to Flagsmith Live or open /live to log real conversions.`,
+          text: `Click captured on "${data.label || 'CTA'}" (${formatVariantLabel(data.variantKey)}). Switch to Flagsmith Live or open /live to log real conversions.`,
         });
         onConversionTracked?.();
         return;
@@ -226,7 +227,7 @@ export function LiveProxyViewport({
 
       setConversionNotice({
         mode: 'tracked',
-        text: `Tracked & flushed ${metricName} (${(data.elapsedMs / 1000).toFixed(1)}s) for ${shortId(anonId)} on ${flagsmithVariantKey}.`,
+        text: `Tracked & flushed ${metricName} (${(data.elapsedMs / 1000).toFixed(1)}s) for ${shortId(anonId)} on ${formatVariantLabel(flagsmithVariantKey)}.`,
       });
       onConversionTracked?.();
     }
@@ -287,8 +288,8 @@ export function LiveProxyViewport({
               : pickMode
                 ? 'Click a button, headline, or section in the preview to edit it.'
                 : previewOverride
-                  ? `Previewing "${previewOverride}" — switch back to Flagsmith Live for real conversion tracking.`
-                  : `Flagsmith Live (${activeFlagKey}): visitor ${shortId(anonId)} assigned "${activeSingleVariantKey}".`}
+                  ? `Previewing ${formatVariantLabel(previewOverride)} — switch back to Flagsmith Live for real conversion tracking.`
+                  : `Flagsmith Live (${activeFlagKey}): visitor ${shortId(anonId)} assigned ${formatVariantLabel(activeSingleVariantKey)}.`}
           </p>
         </div>
 
@@ -409,7 +410,7 @@ export function LiveProxyViewport({
             <iframe
               ref={leftFrameRef}
               key={`left-${experiment.id}-${compareLeftKey}-${revision}-${showOverlay}`}
-              title={`Left comparison view (${compareLeftKey})`}
+              title={`Left comparison view (${formatVariantLabel(compareLeftKey)})`}
               src={buildProxyUrl(compareLeftKey)}
               className="proxy-iframe compare-iframe"
               onLoad={() => syncFrameVariant(leftFrameRef.current, compareLeftKey, false)}
@@ -435,7 +436,7 @@ export function LiveProxyViewport({
             <iframe
               ref={rightFrameRef}
               key={`right-${experiment.id}-${compareRightKey}-${revision}-${showOverlay}`}
-              title={`Right comparison view (${compareRightKey})`}
+              title={`Right comparison view (${formatVariantLabel(compareRightKey)})`}
               src={buildProxyUrl(compareRightKey)}
               className="proxy-iframe compare-iframe"
               onLoad={() => syncFrameVariant(rightFrameRef.current, compareRightKey, true)}
@@ -468,7 +469,7 @@ export function LiveProxyViewport({
                   </button>
                 ))}
               </div>
-              <span className="status-badge status-neutral">{activeSingleVariantKey}</span>
+              <span className="status-badge status-neutral">{formatVariantLabel(activeSingleVariantKey)}</span>
             </div>
             <iframe
               ref={singleFrameRef}

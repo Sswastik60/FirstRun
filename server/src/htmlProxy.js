@@ -82,6 +82,8 @@ function firstRunProxyRuntime(cfg) {
   var obs = null;
   var isApplying = false;
   var lastGoalTrackAt = 0;
+  var viewId = 'v_' + Math.random().toString(36).slice(2, 10) + '_' + Date.now().toString(36);
+  var goalAttentionSent = false;
 
   function resolveLocalEndpoint(ep) {
     if (!ep) return null;
@@ -102,6 +104,7 @@ function firstRunProxyRuntime(cfg) {
           experimentId: cfg.experimentId,
           variantKey: cfg.variantKey,
           eventType: eventType,
+          viewId: viewId,
         },
         extra || {},
       ),
@@ -518,7 +521,12 @@ function firstRunProxyRuntime(cfg) {
 
   function recordGoalClick(label, selector) {
     var elapsedMs = Math.max(1, Date.now() - startedAt);
-    sendAttention('cta_click', { label: label, selector: selector, elapsedMs: elapsedMs });
+    if (!goalAttentionSent) {
+      goalAttentionSent = true;
+      sendAttention('cta_click', { label: label, selector: selector, elapsedMs: elapsedMs });
+    } else {
+      sendAttention('element_click', { label: label, selector: selector, elapsedMs: elapsedMs });
+    }
 
     var detail = {
       type: 'FIRSTRUN_GOAL_CLICK',
@@ -558,7 +566,8 @@ function firstRunProxyRuntime(cfg) {
       }
     }
 
-    showToast('✓ Tracked (' + cfg.variantKey + ' · ' + (elapsedMs / 1000).toFixed(1) + 's)');
+    var variantLabel = { control: 'Variant A (Control)', prefilled: 'Variant B', variant_b: 'Variant B', variant_c: 'Variant C' }[cfg.variantKey] || String(cfg.variantKey || 'Unknown variant').replace(/[_-]+/g, ' ');
+    showToast('✓ Tracked (' + variantLabel + ' · ' + (elapsedMs / 1000).toFixed(1) + 's)');
   }
 
   function ensureInspectorTip() {
@@ -757,22 +766,31 @@ function firstRunProxyRuntime(cfg) {
           target.setAttribute('rel', 'noopener noreferrer');
         } else {
           sendAttention('element_click', { label: label, selector: selector });
-          if (Date.now() - lastGoalTrackAt > 300) {
-            lastGoalTrackAt = Date.now();
-            recordGoalClick(label || 'Action', selector);
-          }
         }
       } else {
-        sendAttention('element_click', { label: label, selector: selector });
+        var hasExplicitGoal = Boolean(
+          document.querySelector('[data-firstrun-goal]') ||
+            (v.ctaSelector &&
+              (function () {
+                try {
+                  return document.querySelector(v.ctaSelector);
+                } catch (e) {
+                  return null;
+                }
+              })()),
+        );
         if (
-          target.tagName === 'BUTTON' ||
-          target.getAttribute('role') === 'button' ||
-          target.tagName === 'INPUT'
+          !hasExplicitGoal &&
+          (target.tagName === 'BUTTON' ||
+            target.getAttribute('role') === 'button' ||
+            target.tagName === 'INPUT')
         ) {
           if (Date.now() - lastGoalTrackAt > 300) {
             lastGoalTrackAt = Date.now();
             recordGoalClick(label || 'Button Click', selector);
           }
+        } else {
+          sendAttention('element_click', { label: label, selector: selector });
         }
       }
     },

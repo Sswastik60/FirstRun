@@ -1,5 +1,6 @@
 import { shortId } from '../lib/identity.js';
 import { IconRefresh } from './Icons.jsx';
+import { formatVariantLabel } from '../lib/variantLabels.js';
 
 export function HeaderBar({
   anonId,
@@ -25,8 +26,8 @@ export function HeaderBar({
           : !isConfigured
             ? 'Preview Mode'
             : inExperiment
-              ? `Experiment · ${variantLabel}`
-              : `Flag · ${variantLabel}`}
+              ? `Experiment · ${formatVariantLabel(variantLabel)}`
+              : `Flag · ${formatVariantLabel(variantLabel)}`}
       </span>
       <button
         type="button"

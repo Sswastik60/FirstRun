@@ -7,7 +7,7 @@ import { IconClose, IconCrosshair } from './Icons.jsx';
 const VARIANT_TABS = [
   { key: 'prefilled', label: 'Variant B' },
   { key: 'variant_c', label: 'Variant C' },
-  { key: 'control', label: 'Control A (Ref)' },
+  { key: 'control', label: 'Variant A (Control)' },
 ];
 
 const DRAWER_TABS = [

@@ -2,12 +2,27 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
+import { STREAMFLIX_HTML } from './streamflixTemplate.js';
+import {
+  STREAMFLIX_DEMO_EXPERIMENT_ID,
+  STREAMFLIX_DEMO_RECORD,
+  STREAMFLIX_DEMO_TELEMETRY,
+} from './streamflixDemoSeed.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const dataDir = path.resolve(__dirname, '../data');
-const snapshotsDir = path.join(dataDir, 'snapshots');
-const storePath = path.join(dataDir, 'experiments.json');
-const telemetryPath = path.join(dataDir, 'telemetry.json');
+const defaultDataDir = path.resolve(__dirname, '../data');
+
+function getPaths() {
+  const dataDir = process.env.FIRSTRUN_DATA_DIR
+    ? path.resolve(process.env.FIRSTRUN_DATA_DIR)
+    : defaultDataDir;
+  return {
+    dataDir,
+    snapshotsDir: path.join(dataDir, 'snapshots'),
+    storePath: path.join(dataDir, 'experiments.json'),
+    telemetryPath: path.join(dataDir, 'telemetry.json'),
+  };
+}
 
 export const JUDGE_PRESETS = [
   {
@@ -38,6 +53,7 @@ export const JUDGE_PRESETS = [
 ];
 
 function ensureDirs() {
+  const { dataDir, snapshotsDir } = getPaths();
   if (!fs.existsSync(dataDir)) {
     fs.mkdirSync(dataDir, { recursive: true });
   }
@@ -61,6 +77,25 @@ function writeJson(filePath, data) {
   fs.writeFileSync(filePath, JSON.stringify(data, null, 2), 'utf8');
 }
 
+function ensureDemoExperimentSeeded() {
+  const { storePath, telemetryPath, snapshotsDir } = getPaths();
+  const records = readJson(storePath, {});
+  if (!records[STREAMFLIX_DEMO_EXPERIMENT_ID]) {
+    records[STREAMFLIX_DEMO_EXPERIMENT_ID] = structuredClone(STREAMFLIX_DEMO_RECORD);
+    writeJson(storePath, records);
+  }
+  const snapFile = path.join(snapshotsDir, `${STREAMFLIX_DEMO_EXPERIMENT_ID}.html`);
+  if (!fs.existsSync(snapFile)) {
+    ensureDirs();
+    fs.writeFileSync(snapFile, STREAMFLIX_HTML, 'utf8');
+  }
+  const telemetry = readJson(telemetryPath, {});
+  if (!telemetry[STREAMFLIX_DEMO_EXPERIMENT_ID]) {
+    telemetry[STREAMFLIX_DEMO_EXPERIMENT_ID] = structuredClone(STREAMFLIX_DEMO_TELEMETRY);
+    writeJson(telemetryPath, telemetry);
+  }
+}
+
 export function createExperiment({
   targetUrl,
   analysis,
@@ -72,6 +107,7 @@ export function createExperiment({
   metricName = 'first_request_success',
   presetId = null,
 }) {
+  const { storePath, snapshotsDir } = getPaths();
   const records = readJson(storePath, {});
   const id = `exp_${crypto.randomBytes(4).toString('hex')}`;
 
@@ -103,18 +139,27 @@ export function createExperiment({
 
 export function getExperiment(id) {
   if (!id) return null;
+  if (id === STREAMFLIX_DEMO_EXPERIMENT_ID) {
+    ensureDemoExperimentSeeded();
+  }
+  const { storePath } = getPaths();
   const records = readJson(storePath, {});
   return records[id] || null;
 }
 
 export function getExperimentSnapshot(id) {
   if (!id) return null;
+  if (id === STREAMFLIX_DEMO_EXPERIMENT_ID) {
+    ensureDemoExperimentSeeded();
+  }
+  const { snapshotsDir } = getPaths();
   const snapFile = path.join(snapshotsDir, `${id}.html`);
   if (!fs.existsSync(snapFile)) return null;
   return fs.readFileSync(snapFile, 'utf8');
 }
 
 export function updateExperimentVariants(id, variants, extra = {}) {
+  const { storePath } = getPaths();
   const records = readJson(storePath, {});
   const existing = records[id];
   if (!existing) return null;
@@ -127,6 +172,7 @@ export function updateExperimentVariants(id, variants, extra = {}) {
 }
 
 export function updateExperimentFlagsmithSync(id, syncInfo) {
+  const { storePath } = getPaths();
   const records = readJson(storePath, {});
   const existing = records[id];
   if (!existing) return null;
@@ -139,6 +185,16 @@ export function updateExperimentFlagsmithSync(id, syncInfo) {
   return existing;
 }
 
+function appendBoundedId(list, id, maxLen = 500) {
+  const next = Array.isArray(list) ? list : [];
+  if (next.includes(id)) return false;
+  next.push(id);
+  if (next.length > maxLen) {
+    next.splice(0, next.length - maxLen);
+  }
+  return true;
+}
+
 export function recordAttentionEvent({
   experimentId,
   variantKey = 'control',
@@ -147,24 +203,41 @@ export function recordAttentionEvent({
   label = '',
   scrollPct = null,
   elapsedMs = null,
+  viewId = '',
 }) {
   if (!experimentId || !eventType) return null;
+  if (experimentId === STREAMFLIX_DEMO_EXPERIMENT_ID) {
+    ensureDemoExperimentSeeded();
+  }
+  const { telemetryPath } = getPaths();
   const all = readJson(telemetryPath, {});
   const expStats = all[experimentId] || { variants: {}, elements: {}, sections: {} };
   const vStat = expStats.variants[variantKey] || {
     views: 0,
     clicks: 0,
+    conversions: 0,
     formSubmits: 0,
     scrollSum: 0,
     scrollSamples: 0,
     elapsedSum: 0,
     elapsedSamples: 0,
   };
+  if (!Number.isFinite(vStat.conversions)) {
+    vStat.conversions = vStat.views > 0 ? Math.min(vStat.views, Number(vStat.clicks || 0)) : 0;
+  }
+
+  const normalizedViewId = typeof viewId === 'string' ? viewId.trim() : '';
 
   if (eventType === 'page_view') {
-    vStat.views += 1;
+    if (normalizedViewId) {
+      if (!Array.isArray(vStat.seenViewIds)) vStat.seenViewIds = [];
+      if (appendBoundedId(vStat.seenViewIds, normalizedViewId)) {
+        vStat.views += 1;
+      }
+    } else {
+      vStat.views += 1;
+    }
   } else if (eventType === 'cta_click' || eventType === 'element_click') {
-    vStat.clicks += 1;
     const elKey = selector || label || 'unknown';
     const current = expStats.elements[elKey] || {
       selector: selector || '',
@@ -176,9 +249,23 @@ export function recordAttentionEvent({
     current.byVariant[variantKey] = (current.byVariant[variantKey] || 0) + 1;
     expStats.elements[elKey] = current;
 
-    if (Number.isFinite(elapsedMs) && elapsedMs > 0) {
-      vStat.elapsedSum += elapsedMs;
-      vStat.elapsedSamples += 1;
+    // Only goal conversions (`cta_click`, at most once per page view) count toward CTR.
+    if (eventType === 'cta_click') {
+      let isUniqueConversion = true;
+      if (normalizedViewId) {
+        if (!Array.isArray(vStat.convertedViewIds)) vStat.convertedViewIds = [];
+        isUniqueConversion = appendBoundedId(vStat.convertedViewIds, normalizedViewId);
+      }
+      if (isUniqueConversion) {
+        vStat.clicks += 1;
+        if (vStat.views > 0) {
+          vStat.conversions = Math.min(vStat.views, vStat.conversions + 1);
+        }
+        if (Number.isFinite(elapsedMs) && elapsedMs > 0) {
+          vStat.elapsedSum += elapsedMs;
+          vStat.elapsedSamples += 1;
+        }
+      }
     }
   } else if (eventType === 'form_submitted') {
     vStat.formSubmits += 1;
@@ -198,20 +285,36 @@ export function recordAttentionEvent({
 }
 
 export function getAttentionSummary(experimentId) {
+  if (experimentId === STREAMFLIX_DEMO_EXPERIMENT_ID) {
+    ensureDemoExperimentSeeded();
+  }
+  const { telemetryPath } = getPaths();
   const all = readJson(telemetryPath, {});
   const expStats = all[experimentId] || { variants: {}, elements: {}, sections: {} };
 
   const variantSummary = Object.fromEntries(
-    Object.entries(expStats.variants).map(([k, v]) => [
-      k,
-      {
-        views: v.views,
-        clicks: v.clicks,
-        formSubmits: v.formSubmits,
-        avgScrollPct: v.scrollSamples ? Math.round(v.scrollSum / v.scrollSamples) : 0,
-        avgTimeToClickMs: v.elapsedSamples ? Math.round(v.elapsedSum / v.elapsedSamples) : null,
-      },
-    ]),
+    Object.entries(expStats.variants).map(([k, v]) => {
+      const views = Number(v.views || 0);
+      const rawClicks = Number(v.clicks || 0);
+      const conversions =
+        views > 0
+          ? Math.min(views, Number.isFinite(v.conversions) ? Number(v.conversions) : rawClicks)
+          : 0;
+      const ctrPct = views > 0 ? Math.min(100, Number(((conversions / views) * 100).toFixed(1))) : 0;
+
+      return [
+        k,
+        {
+          views,
+          clicks: rawClicks,
+          conversions,
+          ctrPct,
+          formSubmits: v.formSubmits,
+          avgScrollPct: v.scrollSamples ? Math.round(v.scrollSum / v.scrollSamples) : 0,
+          avgTimeToClickMs: v.elapsedSamples ? Math.round(v.elapsedSum / v.elapsedSamples) : null,
+        },
+      ];
+    }),
   );
 
   const topElements = Object.values(expStats.elements).sort((a, b) => b.clicks - a.clicks);

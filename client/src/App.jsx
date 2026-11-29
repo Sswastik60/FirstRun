@@ -30,10 +30,14 @@ function getCurrentRoute() {
   };
 }
 
+// The saved StreamFlix demonstration contains synthetic demo traffic. Reuse it
+// instead of creating a fresh Flagsmith experiment each time the studio opens.
+const STREAMFLIX_DEMO_EXPERIMENT = 'exp_0c4fbf46';
+
 function LiveProxyWorkspace({ anonId, envConfig, sdkError, onResetVisitor }) {
   const [route, setRoute] = useState(getCurrentRoute);
   const isStudio = route.pathname.replace(/\/$/, '') === '/studio';
-  const demoStarted = useRef(false);
+  const openedRoute = useRef(null);
   const loadingState = useFlagsmithLoading();
   const [presets, setPresets] = useState([]);
   const [statusInfo, setStatusInfo] = useState(null);
@@ -176,6 +180,8 @@ function LiveProxyWorkspace({ anonId, envConfig, sdkError, onResetVisitor }) {
 
   const launchExperiment = useCallback(
     async (payload, presetId = null) => {
+      // Invalidate an in-flight saved-experiment request before choosing a new target.
+      openedRoute.current = null;
       setIsInspecting(true);
       setApiError(null);
       setActivePresetId(presetId);
@@ -220,12 +226,59 @@ function LiveProxyWorkspace({ anonId, envConfig, sdkError, onResetVisitor }) {
     [apiBase, appendLog, refreshFlagsmithForCurrentVisitor],
   );
 
+  const openSavedExperiment = useCallback((experimentId, routeKey) => {
+    openedRoute.current = routeKey;
+    setIsInspecting(true);
+    setApiError(null);
+    setExperiment(null);
+    fetch(`${apiBase}/api/experiments/${encodeURIComponent(experimentId)}`)
+      .then(async (res) => {
+        const data = await res.json();
+        if (!res.ok || !data?.ok || !data.experiment) {
+          throw new Error(experimentId === STREAMFLIX_DEMO_EXPERIMENT
+            ? 'The saved StreamFlix demo is unavailable on this server. Choose another example or create an experiment from a URL.'
+            : (data?.message || 'Experiment could not be opened.'));
+        }
+        if (openedRoute.current !== routeKey) return;
+        const loaded = data.experiment;
+        setExperiment(loaded);
+        setDraftVariants(loaded.variants);
+        setActivePresetId(loaded.presetId || null);
+        setPreviewOverride(null);
+        setPickedElement(null);
+        setDomOutline([]);
+        setPickMode(false);
+        setDevToolsOpen(true);
+        setRevision((r) => r + 1);
+        setSignalTick((t) => t + 1);
+        if (loaded.flagsmithSync?.synced) void refreshFlagsmithForCurrentVisitor(loaded.flagKey);
+        appendLog(`Opened experiment ${loaded.id}`);
+      })
+      .catch((err) => {
+        if (openedRoute.current === routeKey) setApiError(err?.message || 'Unable to open experiment.');
+      })
+      .finally(() => {
+        if (openedRoute.current === routeKey) setIsInspecting(false);
+      });
+  }, [apiBase, appendLog, refreshFlagsmithForCurrentVisitor]);
+
+  const selectPreset = useCallback((presetId) => {
+    if (presetId === 'streamflix-demo') {
+      openSavedExperiment(STREAMFLIX_DEMO_EXPERIMENT, `experiment:${STREAMFLIX_DEMO_EXPERIMENT}`);
+    } else {
+      launchExperiment({ presetId }, presetId);
+    }
+  }, [openSavedExperiment, launchExperiment]);
+
   useEffect(() => {
     if (!isStudio) {
-      demoStarted.current = false;
+      openedRoute.current = null;
+      setIsInspecting(false);
       return;
     }
-    const demoParam = new URLSearchParams(route.search).get('demo');
+    const params = new URLSearchParams(route.search);
+    const requestedExperiment = params.get('experiment');
+    const demoParam = params.get('demo');
     const demoPresetMap = {
       streamflix: 'streamflix-demo',
       'streamflix-demo': 'streamflix-demo',
@@ -234,11 +287,26 @@ function LiveProxyWorkspace({ anonId, envConfig, sdkError, onResetVisitor }) {
       'wikipedia-ab': 'wikipedia-ab',
     };
     const presetId = demoParam ? demoPresetMap[demoParam] : null;
-    if (presetId && !demoStarted.current) {
-      demoStarted.current = true;
+    const experimentId = requestedExperiment || (!demoParam || presetId === 'streamflix-demo' ? STREAMFLIX_DEMO_EXPERIMENT : null);
+    const routeKey = experimentId ? `experiment:${experimentId}` : presetId ? `preset:${presetId}` : null;
+    if (!routeKey) {
+      if (openedRoute.current?.startsWith('experiment:')) setIsInspecting(false);
+      openedRoute.current = null;
+      return;
+    }
+    if (openedRoute.current === routeKey) return;
+    openedRoute.current = routeKey;
+
+    if (experimentId) {
+      if (!/^exp_[a-zA-Z0-9_-]+$/.test(experimentId)) {
+        setApiError('Invalid experiment ID.');
+        return;
+      }
+      openSavedExperiment(experimentId, routeKey);
+    } else if (presetId) {
       launchExperiment({ presetId }, presetId);
     }
-  }, [isStudio, route.search, launchExperiment]);
+  }, [isStudio, route.search, launchExperiment, openSavedExperiment]);
 
   async function handleSaveVariants(nextVariants) {
     if (!experiment) return;
@@ -435,7 +503,7 @@ function LiveProxyWorkspace({ anonId, envConfig, sdkError, onResetVisitor }) {
               currentUrl={experiment?.targetUrl || ''}
               statusInfo={statusInfo}
               isLoading={isInspecting}
-              onSelectPreset={(presetId) => launchExperiment({ presetId }, presetId)}
+              onSelectPreset={selectPreset}
               onSubmitUrl={(url) => launchExperiment({ url }, null)}
               onSubmitHtml={(html, url) => launchExperiment({ html, url }, null)}
             />
@@ -452,7 +520,7 @@ function LiveProxyWorkspace({ anonId, envConfig, sdkError, onResetVisitor }) {
               <EmptyWorkspaceState
                 presets={presets}
                 isLoading={isInspecting}
-                onSelectPreset={(presetId) => launchExperiment({ presetId }, presetId)}
+                onSelectPreset={selectPreset}
               />
             )}
 

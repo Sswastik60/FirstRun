@@ -226,6 +226,14 @@ async function ensureMultivariateFeature({
   });
 }
 
+function variantSortRank(name) {
+  const key = String(name || '').toLowerCase();
+  if (key === 'control' || key === 'variant_a') return 0;
+  if (key === 'prefilled' || key === 'variant_b' || key === 'variant_1') return 1;
+  if (key === 'variant_c' || key === 'variant_2') return 2;
+  return 3;
+}
+
 /**
  * Normalizes Flagsmith's native Bayesian /results/ payload into per-metric variant tables
  * including 95% credible intervals, crossesZero check, and win probabilities.
@@ -248,38 +256,40 @@ export function parseFlagsmithResultsPayload({ rawResults, experimentDetails = n
     const inferenceMap = metricBlock.inference || {};
     const aggregation = meta.aggregation || 'occurrence';
 
-    const variants = Object.entries(variantsMap).map(([variantName, counts]) => {
-      const exposures = Number(counts?.n || 0);
-      const sum = Number(counts?.sum || 0);
-      const rateOrMean =
-        exposures > 0
-          ? aggregation === 'mean'
-            ? sum / exposures
-            : (sum / exposures) * 100
-          : 0;
+    const variants = Object.entries(variantsMap)
+      .map(([variantName, counts]) => {
+        const exposures = Number(counts?.n || 0);
+        const sum = Number(counts?.sum || 0);
+        const rateOrMean =
+          exposures > 0
+            ? aggregation === 'mean'
+              ? sum / exposures
+              : (sum / exposures) * 100
+            : 0;
 
-      const inf = inferenceMap[variantName] || null;
-      const liftPct = inf && Number.isFinite(inf.lift) ? inf.lift * 100 : null;
-      const ciLowPct = inf && Number.isFinite(inf.ci_low) ? inf.ci_low * 100 : null;
-      const ciHighPct = inf && Number.isFinite(inf.ci_high) ? inf.ci_high * 100 : null;
-      const chanceToWinPct =
-        inf && Number.isFinite(inf.chance_to_win) ? inf.chance_to_win * 100 : null;
-      const crossesZero =
-        ciLowPct !== null && ciHighPct !== null ? ciLowPct <= 0 && ciHighPct >= 0 : null;
+        const inf = inferenceMap[variantName] || null;
+        const liftPct = inf && Number.isFinite(inf.lift) ? inf.lift * 100 : null;
+        const ciLowPct = inf && Number.isFinite(inf.ci_low) ? inf.ci_low * 100 : null;
+        const ciHighPct = inf && Number.isFinite(inf.ci_high) ? inf.ci_high * 100 : null;
+        const chanceToWinPct =
+          inf && Number.isFinite(inf.chance_to_win) ? inf.chance_to_win * 100 : null;
+        const crossesZero =
+          ciLowPct !== null && ciHighPct !== null ? ciLowPct <= 0 && ciHighPct >= 0 : null;
 
-      return {
-        variant: variantName,
-        isBaseline: !inf,
-        exposures,
-        sum,
-        rateOrMean: Number(rateOrMean.toFixed(2)),
-        liftPct: liftPct !== null ? Number(liftPct.toFixed(1)) : null,
-        ciLowPct: ciLowPct !== null ? Number(ciLowPct.toFixed(1)) : null,
-        ciHighPct: ciHighPct !== null ? Number(ciHighPct.toFixed(1)) : null,
-        crossesZero,
-        chanceToWinPct: chanceToWinPct !== null ? Number(chanceToWinPct.toFixed(1)) : null,
-      };
-    });
+        return {
+          variant: variantName,
+          isBaseline: variantName === 'control',
+          exposures,
+          sum,
+          rateOrMean: Number(rateOrMean.toFixed(2)),
+          liftPct: liftPct !== null ? Number(liftPct.toFixed(1)) : null,
+          ciLowPct: ciLowPct !== null ? Number(ciLowPct.toFixed(1)) : null,
+          ciHighPct: ciHighPct !== null ? Number(ciHighPct.toFixed(1)) : null,
+          crossesZero,
+          chanceToWinPct: chanceToWinPct !== null ? Number(chanceToWinPct.toFixed(1)) : null,
+        };
+      })
+      .sort((a, b) => variantSortRank(a.variant) - variantSortRank(b.variant) || a.variant.localeCompare(b.variant));
 
     return {
       metricId: metricBlock.metric_id,
@@ -462,7 +472,11 @@ export async function fetchFlagsmithBayesianResults({
         }),
       ]);
     } catch (err) {
-      refreshWarning = err?.message || 'Refresh skipped (5-minute cooldown active).';
+      const msg = String(err?.message || '');
+      refreshWarning =
+        err?.status === 429 || err?.status === 400 || /cooldown|wait|5|rate/i.test(msg)
+          ? 'Flagsmith refreshes are queued on a 5-minute cooldown; showing the latest available snapshot.'
+          : msg || 'Flagsmith refresh queued (5-minute cooldown active).';
     }
   }
 
