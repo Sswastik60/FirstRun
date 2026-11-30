@@ -1,6 +1,6 @@
 # FirstRun Studio — Live-Site AI & Flagsmith Experimentation 
 
-**FirstRun Studio** is a live-site A/B/C experimentation workbench powered by **Flagsmith** and AI CRO synthesis. Paste any public webpage URL (or open the built-in **StreamFlix** sandbox), generate conversion-focused UI variants, refine copy/styles/section visibility in an F12 visual DOM designer, share a live `/live/:id` experiment link, and inspect **Flagsmith's Bayesian 95% credible intervals** without shipping production code first.
+**FirstRun Studio** is a live-site A/B/C experimentation workbench powered by **Flagsmith** and AI synthesis. Paste any public webpage URL (or open the built-in **StreamFlix** sandbox), generate conversion-focused UI variants, refine copy/styles/section visibility in an F12 visual DOM designer, share a live `/live/:id` experiment link, and inspect **Flagsmith's Bayesian 95% credible intervals** without shipping production code first.
 
 - **Live Deployment (Zerops):** [https://app-2b52-3001.prg1.zerops.app](https://app-2b52-3001.prg1.zerops.app)
 - **Live Experimentation Studio:** [https://app-2b52-3001.prg1.zerops.app/studio](https://app-2b52-3001.prg1.zerops.app/studio)
